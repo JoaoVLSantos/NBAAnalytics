@@ -9,7 +9,8 @@
           "data/**",
           "templates/**",
           "static/**",
-          "src/**"
+          "src/**",
+          "routes/**"
         ]
       }
     }

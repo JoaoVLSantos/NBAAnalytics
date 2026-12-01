@@ -55,9 +55,9 @@
                  aria-label="Histograma e boxplot de {{ selected_variable }}">
                 <div class="chart-loading"><div class="spinner-border text-accent" role="status"></div></div>
             </div>
-            <div class="chart-legend small">
-                <span><i class="legend-line dash"></i>Média</span>
-                <span><i class="legend-line dot"></i>Mediana</span>
+            <div class="chart-legend">
+                <span><i class="legend-line dash"></i>Média ({{ stats.mean | num }})</span>
+                <span><i class="legend-line dot"></i>Mediana ({{ stats.median | num }})</span>
             </div>
             {% else %}
             <div class="empty-state">

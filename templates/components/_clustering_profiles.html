@@ -1,0 +1,59 @@
+{# Cards de perfil automático + tabela padronizada de médias por cluster #}
+<section class="glass-card mb-4 fade-in" id="p2-perfis">
+    <h2 class="h4 mb-1">Perfis Identificados por Cluster</h2>
+    <p class="text-secondary small mb-3">
+        Classificação automática baseada nos centroides padronizados (Z-score) e médias reais em unidades originais.
+    </p>
+
+    <div class="row g-3 mb-4">
+        {% for prof in profiles %}
+        <div class="col-12 col-md-6 col-xl-4">
+            <div class="p-3 rounded-3 h-100"
+                 style="background: rgba(15, 23, 42, 0.55); border-left: 4px solid {{ prof.color }}; border-top: 1px solid var(--border); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border);">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="fw-bold" style="color: {{ prof.color }};">{{ prof.display_name }}</span>
+                    <span class="badge badge-soft">{{ prof.count }} ({{ prof.pct | num(1) }}%)</span>
+                </div>
+                <h3 class="h6 mb-1">{{ prof.trait_title }}</h3>
+                <p class="text-secondary small mb-2">{{ prof.trait_desc }}</p>
+                {% if prof.teams %}
+                <div class="small text-secondary">
+                    <strong>Times:</strong> {{ prof.teams | join(', ') }}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <h3 class="h6 mb-2">Tabela Padronizada de Médias por Cluster (2 casas decimais · unidades por jogo)</h3>
+    <div class="table-responsive">
+        <table class="table table-glass table-sm align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Cluster</th>
+                    <th>Perfil</th>
+                    <th class="text-end">Qtd.</th>
+                    <th class="text-end">%</th>
+                    {% for f in features %}
+                    <th class="text-end">{{ f }} ({{ dictionary.get(f, {}).get('unit', 'unid.') }})</th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for prof in profiles %}
+                <tr>
+                    <td class="fw-bold" style="color: {{ prof.color }};">{{ prof.display_name }}</td>
+                    <td class="small">{{ prof.trait_title }}</td>
+                    <td class="text-end font-monospace">{{ prof.count | num(0) }}</td>
+                    <td class="text-end font-monospace">{{ prof.pct | num(2) }} %</td>
+                    {% for f in features %}
+                    <td class="text-end font-monospace">{{ prof.means[f] | num(2) }}</td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+

@@ -1,0 +1,57 @@
+{# Grid reutilizável com os 7 gráficos obrigatórios (+ Dendrograma se Hierárquico) #}
+<section class="mb-4 fade-in" id="p2-graficos">
+    <div class="mb-3">
+        <h2 class="h4 mb-1">Visualizações Padronizadas dos Agrupamentos</h2>
+        <p class="text-secondary small mb-0">
+            Todos os gráficos apresentam título, eixos rotulados com unidades e legendas interativas.
+        </p>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-12 col-lg-6">
+            <div class="glass-card h-100">
+                <div id="chart-p2-scatter" class="chart-box"></div>
+            </div>
+        </div>
+        <div class="col-12 col-lg-6">
+            <div class="glass-card h-100">
+                <div id="chart-p2-boxplot" class="chart-box"></div>
+            </div>
+        </div>
+        <div class="col-12 col-lg-6">
+            <div class="glass-card h-100">
+                <div id="chart-p2-radar" class="chart-box"></div>
+            </div>
+        </div>
+        <div class="col-12 col-lg-6">
+            <div class="glass-card h-100">
+                <div id="chart-p2-histogram" class="chart-box"></div>
+            </div>
+        </div>
+        <div class="col-12 col-lg-7">
+            <div class="glass-card h-100">
+                <div id="chart-p2-timeline" class="chart-box"></div>
+            </div>
+        </div>
+        <div class="col-12 col-lg-5">
+            <div class="glass-card h-100">
+                <div id="chart-p2-counts" class="chart-box"></div>
+            </div>
+        </div>
+        {% if charts.k_comp %}
+        <div class="col-12">
+            <div class="glass-card">
+                <div id="chart-p2-kcomp" class="chart-box"></div>
+            </div>
+        </div>
+        {% endif %}
+        {% if charts.dendrogram %}
+        <div class="col-12">
+            <div class="glass-card">
+                <div id="chart-p2-dendrogram" class="chart-box"></div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</section>
+

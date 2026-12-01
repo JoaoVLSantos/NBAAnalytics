@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+
+{% block title %}Projeto 2 · Visão Geral{% endblock %}
+
+{% block content %}
+<header class="page-header fade-in">
+    <span class="eyebrow"><i class="bi bi-diagram-3"></i> Projeto 2 · Descoberta de Padrões (Clustering)</span>
+    <h1 class="page-title">Projeto 2 — Visão Geral &amp; Estrutura Modular</h1>
+    <p class="page-subtitle">
+        Saindo da exploração descritiva para a descoberta de padrões estatísticos na temporada regular da NBA
+        (<code>{{ n_rows | num(0) }}</code> partidas · <code>{{ n_teams }}</code> franquias · <code>7</code>
+        variáveis-alvo).
+    </p>
+</header>
+
+<!-- Variáveis analisadas -->
+<section class="glass-card mb-4 fade-in">
+    <h2 class="h5 mb-2">Variáveis Utilizadas no Clustering (Padronizadas via StandardScaler)</h2>
+    <p class="text-secondary small mb-3">
+        Todas as métricas abaixo são padronizadas (μ = 0, σ = 1) para evitar que variáveis de maior magnitude
+        como <code>PTS</code> dominem a distância Euclidiana frente a <code>STL</code> ou <code>BLK</code>.
+    </p>
+    <div class="d-flex flex-wrap gap-2">
+        {% for f in features %}
+        <span class="badge badge-soft py-2 px-3">
+            <strong class="text-accent">{{ f }}</strong> · {{ dictionary.get(f, {}).get('label', f) }}
+            ({{ dictionary.get(f, {}).get('unit', 'unid.') }})
+        </span>
+        {% endfor %}
+    </div>
+</section>
+
+<!-- Cards de navegação modular do Projeto 2 -->
+<section class="row g-4 fade-in" aria-label="Módulos do Projeto 2">
+    <div class="col-12 col-md-6 col-lg-4">
+        <div class="glass-card h-100 d-flex flex-column justify-content-between">
+            <div>
+                <span class="badge badge-accent mb-2">Parte 1</span>
+                <h2 class="h5 mb-2">K-Means (Times Selecionados)</h2>
+                <p class="text-secondary small">
+                    Seleção livre de equipes, justificativa dos hiperparâmetros (<code>n_clusters</code>,
+                    <code>init</code>, <code>n_init</code>, <code>random_state</code>), perfis automáticos,
+                    7 gráficos obrigatórios e comparação de <strong>K = 2, 3 e 4</strong> via Silhouette Score.
+                </p>
+            </div>
+            <a href="{{ url_for('projeto2_parte1') }}" class="btn btn-accent btn-sm mt-3">
+                <i class="bi bi-arrow-right-circle me-1"></i>Abrir Parte 1
+            </a>
+        </div>
+    </div>
+
+    <div class="col-12 col-md-6 col-lg-4">
+        <div class="glass-card h-100 d-flex flex-column justify-content-between">
+            <div>
+                <span class="badge badge-accent mb-2">Parte 2</span>
+                <h2 class="h5 mb-2">Algoritmos de Clustering</h2>
+                <p class="text-secondary small">
+                    Sub-abas independentes para <strong>Hierarchical Clustering (Ward + Dendrograma)</strong>,
+                    <strong>DBSCAN</strong>, <strong>Gaussian Mixture Model (GMM)</strong> e
+                    <strong>Spectral Clustering</strong>, cada um com seus controles e resultados.
+                </p>
+            </div>
+            <a href="{{ url_for('projeto2_parte2') }}" class="btn btn-accent btn-sm mt-3">
+                <i class="bi bi-arrow-right-circle me-1"></i>Abrir Parte 2
+            </a>
+        </div>
+    </div>
+
+    <div class="col-12 col-md-6 col-lg-4">
+        <div class="glass-card h-100 d-flex flex-column justify-content-between">
+            <div>
+                <span class="badge badge-accent mb-2">Parte 3</span>
+                <h2 class="h5 mb-2">Agrupamento de Equipes (30 Times)</h2>
+                <p class="text-secondary small">
+                    Mudança de estratégia: agregação estatística de <strong>todas as 30 franquias</strong> da NBA,
+                    aplicando os 5 algoritmos para identificar arquétipos de equipes (ofensivas, reboteiras,
+                    equilibradas).
+                </p>
+            </div>
+            <a href="{{ url_for('projeto2_parte3') }}" class="btn btn-accent btn-sm mt-3">
+                <i class="bi bi-arrow-right-circle me-1"></i>Abrir Parte 3
+            </a>
+        </div>
+    </div>
+
+    <div class="col-12 col-md-6">
+        <div class="glass-card h-100 d-flex flex-column justify-content-between">
+            <div>
+                <span class="badge badge-soft mb-2">Tomada de Decisão</span>
+                <h2 class="h5 mb-2">Comparação dos 5 Algoritmos</h2>
+                <p class="text-secondary small">
+                    Painel dedicado comparando <strong>K-Means, Hierárquico, DBSCAN, GMM e Spectral</strong>
+                    tanto no nível de <em>partidas</em> quanto no nível de <em>equipes (30 times)</em>, com
+                    Silhouette Score, detecção de ruído e recomendação final.
+                </p>
+            </div>
+            <a href="{{ url_for('projeto2_comparacao') }}" class="btn btn-sm badge-soft py-2 mt-3">
+                <i class="bi bi-columns-gap me-1 text-accent"></i>Ver Comparação Completa
+            </a>
+        </div>
+    </div>
+
+    <div class="col-12 col-md-6">
+        <div class="glass-card h-100 d-flex flex-column justify-content-between">
+            <div>
+                <span class="badge badge-soft mb-2">Base Teórica</span>
+                <h2 class="h5 mb-2">Fundamentação Teórica</h2>
+                <p class="text-secondary small">
+                    Os <strong>7 fundamentos teóricos do K-Means</strong> (centroide, distância Euclidiana,
+                    atribuição, recálculo, convergência, função de custo WCSS e inicialização) mais a
+                    <strong>formulação matemática dos 5 algoritmos</strong>.
+                </p>
+            </div>
+            <a href="{{ url_for('projeto2_teoria') }}" class="btn btn-sm badge-soft py-2 mt-3">
+                <i class="bi bi-journal-code me-1 text-accent"></i>Abrir Fundamentação Teórica
+            </a>
+        </div>
+    </div>
+</section>
+{% endblock %}

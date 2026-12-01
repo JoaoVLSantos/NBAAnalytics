@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+
+{% block title %}Fundamentação Teórica · Projeto 2{% endblock %}
+
+{% block content %}
+<header class="page-header fade-in">
+    <span class="eyebrow"><i class="bi bi-journal-code"></i> Projeto 2 · Base Teórica</span>
+    <h1 class="page-title">Fundamentação Teórica — Clustering &amp; 5 Algoritmos</h1>
+    <p class="page-subtitle">
+        Conceitos fundamentais do K-Means, justificativas metodológicas e formulação matemática
+        completa dos 5 algoritmos implementados no Projeto 2.
+    </p>
+</header>
+
+<!-- 1. Os 7 Fundamentos do K-Means -->
+<section class="glass-card mb-4 fade-in" id="teoria-kmeans-fundamentos">
+    <h2 class="h4 mb-1">1. Fundamentos Teóricos do K-Means</h2>
+    <p class="text-secondary small mb-3">
+        Conceitos essenciais exigidos para compreender o funcionamento matemático e computacional do algoritmo.
+    </p>
+    <div class="row g-3">
+        {% for item in kmeans_theory %}
+        <div class="col-12 col-md-6">
+            <div class="p-3 rounded-3 h-100" style="background: rgba(15, 23, 42, 0.48); border: 1px solid var(--border);">
+                <strong class="d-block small mb-1">{{ item.title }}</strong>
+                <div class="px-2 py-1 rounded-2 mb-2"
+                     style="background: rgba(249, 115, 22, 0.08); border: 1px solid rgba(249, 115, 22, 0.22);">
+                    <code class="d-block small">{{ item.formula }}</code>
+                </div>
+                <p class="small text-secondary mb-0">{{ item.explanation }}</p>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+
+<!-- 2. Justificativa dos Hiperparâmetros -->
+<section class="glass-card mb-4 fade-in" id="teoria-hiperparametros">
+    <h2 class="h4 mb-1">2. Justificativa Metodológica dos Hiperparâmetros</h2>
+    <p class="text-secondary small mb-3">
+        Decisões de configuração adotadas para garantir estabilidade, escala justa e reprodutibilidade.
+    </p>
+    <div class="row g-3">
+        {% for item in hyperparams_guide %}
+        <div class="col-12 col-md-6 col-xl-4">
+            <div class="p-3 rounded-3 h-100" style="background: rgba(15, 23, 42, 0.45); border: 1px solid var(--border);">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <strong class="small">{{ item.param }}</strong>
+                    <span class="badge badge-accent">{{ item.value }}</span>
+                </div>
+                <p class="small text-secondary mb-0">{{ item.why }}</p>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+
+<!-- 3. Teoria e Matemática dos 5 Algoritmos -->
+<section class="fade-in" id="teoria-algoritmos">
+    <div class="mb-3">
+        <h2 class="h4 mb-1">3. Teoria e Formulação Matemática dos 5 Algoritmos</h2>
+        <p class="text-secondary small mb-0">
+            Funcionamento interno, equações principais, vantagens, limitações e atalhos para execução prática.
+        </p>
+    </div>
+
+    <div class="row g-4">
+        {% for alg in algorithms_theory %}
+        <div class="col-12 col-lg-6" id="teoria-{{ alg.key }}">
+            <div class="glass-card h-100 d-flex flex-column justify-content-between">
+                <div>
+                    <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                        <h3 class="h6 fw-bold mb-0">{{ alg.name }}</h3>
+                        <span class="badge badge-soft">{{ alg.family }}</span>
+                    </div>
+                    <div class="px-2 py-2 rounded-2 mb-3"
+                         style="background: rgba(249, 115, 22, 0.08); border: 1px solid rgba(249, 115, 22, 0.22);">
+                        <code class="d-block text-center small">{{ alg.formula }}</code>
+                    </div>
+                    <p class="small text-secondary mb-2">
+                        <strong class="text-light">Como funciona:</strong> {{ alg.how_it_works }}
+                    </p>
+                    <p class="small text-secondary mb-3">
+                        <strong class="text-light">Vantagens e Limitações:</strong> {{ alg.pros_cons }}
+                    </p>
+                </div>
+
+                <div class="d-flex gap-2 pt-2 border-top" style="border-color: var(--border) !important;">
+                    {% if alg.key == 'kmeans' %}
+                    <a href="{{ url_for('projeto2_parte1') }}" class="btn btn-accent btn-sm flex-grow-1">
+                        <i class="bi bi-play-fill me-1"></i>Executar na Parte 1
+                    </a>
+                    {% else %}
+                    <a href="{{ url_for('projeto2_parte2', algo=alg.key) }}" class="btn btn-accent btn-sm flex-grow-1">
+                        <i class="bi bi-play-fill me-1"></i>Executar na Parte 2
+                    </a>
+                    {% endif %}
+                    <a href="{{ url_for('projeto2_parte3', algorithm=alg.key) }}" class="btn btn-sm badge-soft py-2 px-3">
+                        Testar na Parte 3 (30 Times)
+                    </a>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endblock %}
+

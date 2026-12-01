@@ -1,0 +1,19 @@
+{# Seletor reutilizável de times (pills) para Partes 1, 2 e Comparação #}
+<div class="mt-3 pt-3 border-top" style="border-color: var(--border) !important;">
+    <span class="form-label d-block mb-2">
+        Equipes Selecionadas
+        <span class="text-secondary fw-normal">(marque 1 ou mais times; padrão: BOS, LAL, GSW)</span>
+    </span>
+    <div class="d-flex flex-wrap gap-1">
+        {% for t in all_teams %}
+        <label class="btn btn-sm {% if t in selected_teams %}btn-accent{% else %}badge-soft{% endif %} py-1 px-2"
+               style="font-size: 0.75rem; cursor: pointer;">
+            <input type="checkbox" name="teams" value="{{ t }}" class="d-none"
+                   {% if t in selected_teams %}checked{% endif %}
+                   onchange="this.parentElement.classList.toggle('btn-accent', this.checked); this.parentElement.classList.toggle('badge-soft', !this.checked);">
+            {{ t }}
+        </label>
+        {% endfor %}
+    </div>
+</div>
+

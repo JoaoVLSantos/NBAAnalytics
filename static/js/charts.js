@@ -79,9 +79,60 @@
         updateArrows();
     }
 
+    const SCROLL_STORAGE_KEY = "nba_analytics_form_scroll";
+
+    function saveScrollPosition() {
+        try {
+            const payload = {
+                path: window.location.pathname,
+                y: window.scrollY || document.documentElement.scrollTop || 0,
+            };
+            sessionStorage.setItem(SCROLL_STORAGE_KEY, JSON.stringify(payload));
+        } catch (_err) {
+            // Ignora caso sessionStorage esteja indisponível
+        }
+    }
+
+    function initScrollPreservation() {
+        // 1. Restaura a posição de rolagem se a página acabou de recarregar via filtro/formulário
+        try {
+            const raw = sessionStorage.getItem(SCROLL_STORAGE_KEY);
+            if (raw) {
+                sessionStorage.removeItem(SCROLL_STORAGE_KEY);
+                const saved = JSON.parse(raw);
+                if (saved && saved.path === window.location.pathname && typeof saved.y === "number") {
+                    const restore = () => window.scrollTo({ top: saved.y, behavior: "instant" });
+                    restore();
+                    // Reaplica após o layout dos gráficos Plotly estabilizar a altura da página
+                    setTimeout(restore, 80);
+                }
+            }
+        } catch (_err) {
+            // Ignora erro de parse/storage
+        }
+
+        // 2. Salva a posição antes de submits normais de formulários
+        document.addEventListener("submit", (event) => {
+            if (event.target && event.target.tagName === "FORM") {
+                saveScrollPosition();
+            }
+        }, true);
+
+        // 3. Salva também quando <select onchange="this.form.submit()"> dispara submit() programático
+        const nativeSubmit = HTMLFormElement.prototype.submit;
+        HTMLFormElement.prototype.submit = function () {
+            saveScrollPosition();
+            return nativeSubmit.apply(this, arguments);
+        };
+    }
+
     if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", initScrollIndicators);
+        document.addEventListener("DOMContentLoaded", () => {
+            initScrollPreservation();
+            initScrollIndicators();
+        });
     } else {
+        initScrollPreservation();
         initScrollIndicators();
     }
 

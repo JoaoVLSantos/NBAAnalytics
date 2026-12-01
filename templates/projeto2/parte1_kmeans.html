@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+
+{% block title %}Parte 1 · K-Means · Projeto 2{% endblock %}
+
+{% block content %}
+<header class="page-header fade-in">
+    <span class="eyebrow"><i class="bi bi-1-circle"></i> Projeto 2 · Parte 1</span>
+    <h1 class="page-title">Parte 1 — Algoritmo K-Means</h1>
+    <p class="page-subtitle">
+        Agrupamento particional das partidas das equipes selecionadas nas 7 variáveis do box score,
+        com avaliação comparativa de <strong>K = 2, 3 e 4</strong> via Silhouette Score.
+    </p>
+</header>
+
+<!-- Controles específicos da Parte 1 -->
+<section class="glass-card filter-bar mb-4 fade-in" aria-label="Configuração do K-Means">
+    <form method="post" action="{{ url_for('projeto2_parte1') }}">
+        <div class="row g-3 align-items-end">
+            <div class="col-6 col-md-2">
+                <label class="form-label" for="p1-k">Valor de K</label>
+                <select class="form-select" id="p1-k" name="k">
+                    {% for k_opt in k_values %}
+                    <option value="{{ k_opt }}" {% if k_opt == selected_k %}selected{% endif %}>K = {{ k_opt }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-6 col-md-3">
+                <label class="form-label" for="p1-variable">Variável Principal (BoxPlot / Hist / Linha)</label>
+                <select class="form-select" id="p1-variable" name="variable">
+                    {% for v in features %}
+                    <option value="{{ v }}" {% if v == selected_variable %}selected{% endif %}>
+                        {{ v }} — {{ dictionary.get(v, {}).get('label', v) }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-6 col-md-2">
+                <label class="form-label" for="p1-scatter-x">Eixo X (Scatter)</label>
+                <select class="form-select" id="p1-scatter-x" name="scatter_x">
+                    {% for v in features %}
+                    <option value="{{ v }}" {% if v == scatter_x %}selected{% endif %}>{{ v }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-6 col-md-2">
+                <label class="form-label" for="p1-scatter-y">Eixo Y (Scatter)</label>
+                <select class="form-select" id="p1-scatter-y" name="scatter_y">
+                    {% for v in features %}
+                    <option value="{{ v }}" {% if v == scatter_y %}selected{% endif %}>{{ v }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-12 col-md-3 d-grid">
+                <button type="submit" class="btn btn-accent py-2">
+                    <i class="bi bi-play-fill me-1"></i>Executar K-Means
+                </button>
+            </div>
+        </div>
+
+        {% include "components/_clustering_team_selector.html" %}
+    </form>
+</section>
+
+{% include "components/_clustering_kpis.html" %}
+
+<!-- Justificativa dos Hiperparâmetros do K-Means -->
+<section class="glass-card mb-4 fade-in">
+    <h2 class="h4 mb-1">Configuração &amp; Justificativa dos Hiperparâmetros</h2>
+    <p class="text-secondary small mb-3">
+        Execução atual: <code>{{ result.hyperparameters }}</code> ·
+        Inércia (WCSS): <code>{{ result.extra_metrics.inertia_wcss | num(2) }}</code> ·
+        Iterações até convergência: <code>{{ result.extra_metrics.n_iter }}</code>
+    </p>
+    <div class="row g-3">
+        {% for item in hyperparams_guide %}
+        <div class="col-12 col-md-6 col-xl-4">
+            <div class="p-3 rounded-3 h-100" style="background: rgba(15, 23, 42, 0.45); border: 1px solid var(--border);">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <strong class="small">{{ item.param }}</strong>
+                    <span class="badge badge-accent">{{ item.value }}</span>
+                </div>
+                <p class="text-secondary small mb-0">{{ item.why }}</p>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+
+{% include "components/_clustering_profiles.html" %}
+{% include "components/_clustering_charts.html" %}
+
+<!-- Avaliação K = 2, 3, 4 -->
+<section class="glass-card mb-4 fade-in">
+    <h2 class="h4 mb-1">Conclusão — Avaliação e Comparação de K = 2, 3 e 4</h2>
+    <p class="text-secondary small mb-3">{{ k_comparison.justification }}</p>
+    <div class="table-responsive">
+        <table class="table table-glass table-sm align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Configuração (K)</th>
+                    <th class="text-end">Silhouette Score [-1, +1]</th>
+                    <th class="text-end">Inércia (WCSS)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in k_comparison.rows %}
+                <tr {% if row.k == k_comparison.best_k %}class="fw-bold"{% endif %}>
+                    <td>
+                        K = {{ row.k }}
+                        {% if row.k == k_comparison.best_k %}
+                        <span class="badge badge-accent ms-1">Melhor Configuração</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end font-monospace">{{ row.silhouette | num(4) }}</td>
+                    <td class="text-end font-monospace">{{ row.inertia | num(2) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+{% include "components/_clustering_questions.html" %}
+{% endblock %}
+
+{% block scripts %}
+{% include "components/_clustering_chart_scripts.html" %}
+{% endblock %}
+

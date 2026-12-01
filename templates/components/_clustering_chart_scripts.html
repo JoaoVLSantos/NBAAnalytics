@@ -1,0 +1,18 @@
+{# Script reutilizável para renderizar os gráficos Plotly de clustering #}
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        renderPlotlyChart("chart-p2-scatter", {{ charts.scatter | safe }});
+        renderPlotlyChart("chart-p2-boxplot", {{ charts.boxplot | safe }});
+        renderPlotlyChart("chart-p2-radar", {{ charts.radar | safe }});
+        renderPlotlyChart("chart-p2-histogram", {{ charts.histogram | safe }});
+        renderPlotlyChart("chart-p2-timeline", {{ charts.timeline | safe }});
+        renderPlotlyChart("chart-p2-counts", {{ charts.counts | safe }});
+        {% if charts.k_comp %}
+        renderPlotlyChart("chart-p2-kcomp", {{ charts.k_comp | safe }});
+        {% endif %}
+        {% if charts.dendrogram %}
+        renderPlotlyChart("chart-p2-dendrogram", {{ charts.dendrogram | safe }});
+        {% endif %}
+    });
+</script>
+

@@ -3,8 +3,8 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{% block title %}NBA Analytics{% endblock %} · Projeto 1 LCD</title>
-    <meta name="description" content="{% block meta_description %}Aplicação interativa de Ciência de Dados para análise exploratória de métricas de basquetebol da NBA.{% endblock %}">
+    <title>{% block title %}NBA Analytics{% endblock %} · LCD UFAPE</title>
+    <meta name="description" content="{% block meta_description %}Aplicação interativa de Ciência de Dados para análise exploratória e clustering de métricas da NBA.{% endblock %}">
 
     <!-- Tipografia -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -26,14 +26,12 @@
     <div class="bg-orb orb-1" aria-hidden="true"></div>
     <div class="bg-orb orb-2" aria-hidden="true"></div>
 
-    <!-- ================= NAVBAR ================= -->
-    {% set nav_items = [
-        ('index', 'Início / Dicionário', 'bi-house-door'),
-        ('qualidade', 'Qualidade & Missing', 'bi-clipboard2-check'),
-        ('outliers', 'Detecção de Outliers', 'bi-bullseye'),
-        ('descritiva', 'Estatística Descritiva', 'bi-bar-chart-line'),
-        ('teoria', 'Explicações e Base Teórica', 'bi-journal-bookmark'),
-    ] %}
+    <!-- ================= NAVBAR SIMPLIFICADA (3 ITENS) ================= -->
+    {% set p1_endpoints = ('qualidade', 'outliers', 'descritiva', 'teoria') %}
+    {% set p2_endpoints = ('projeto2', 'projeto2_parte1', 'projeto2_parte2', 'projeto2_parte3', 'projeto2_comparacao', 'projeto2_teoria') %}
+    {% set is_p1 = request.endpoint in p1_endpoints %}
+    {% set is_p2 = request.endpoint in p2_endpoints %}
+
     <nav class="navbar navbar-expand-lg sticky-top glass-nav" aria-label="Navegação principal">
         <div class="container">
             <a class="navbar-brand d-flex align-items-center gap-2" href="{{ url_for('index') }}" id="nav-brand">
@@ -45,16 +43,99 @@
                 <span class="navbar-toggler-icon"></span>
             </button>
             <div class="collapse navbar-collapse" id="mainNav">
-                <ul class="navbar-nav ms-auto gap-lg-1">
-                    {% for endpoint, label, icon in nav_items %}
+                <ul class="navbar-nav ms-auto gap-lg-2">
+                    <!-- 1. Início -->
                     <li class="nav-item">
-                        <a class="nav-link {% if request.endpoint == endpoint %}active{% endif %}"
-                           {% if request.endpoint == endpoint %}aria-current="page"{% endif %}
-                           href="{{ url_for(endpoint) }}" id="nav-{{ endpoint }}">
-                            <i class="bi {{ icon }} me-1"></i>{{ label }}
+                        <a class="nav-link {% if request.endpoint == 'index' %}active{% endif %}"
+                           {% if request.endpoint == 'index' %}aria-current="page"{% endif %}
+                           href="{{ url_for('index') }}" id="nav-index">
+                            <i class="bi bi-house-door me-1"></i>Início
                         </a>
                     </li>
-                    {% endfor %}
+
+                    <!-- 2. Projeto 1 (Dropdown) -->
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle {% if is_p1 %}active{% endif %}"
+                           href="{{ url_for('qualidade') }}" id="nav-projeto1"
+                           role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-clipboard2-data me-1"></i>Projeto 1
+                        </a>
+                        <ul class="dropdown-menu dropdown-menu-end glass-dropdown" aria-labelledby="nav-projeto1">
+                            <li>
+                                <a class="dropdown-item {% if request.endpoint == 'qualidade' %}active{% endif %}"
+                                   href="{{ url_for('qualidade') }}">
+                                    <i class="bi bi-clipboard2-check text-accent"></i>Qualidade &amp; Missing Values
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item {% if request.endpoint == 'outliers' %}active{% endif %}"
+                                   href="{{ url_for('outliers') }}">
+                                    <i class="bi bi-bullseye text-accent"></i>Detecção de Outliers
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item {% if request.endpoint == 'descritiva' %}active{% endif %}"
+                                   href="{{ url_for('descritiva') }}">
+                                    <i class="bi bi-bar-chart-line text-accent"></i>Estatística Descritiva
+                                </a>
+                            </li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li>
+                                <a class="dropdown-item {% if request.endpoint == 'teoria' %}active{% endif %}"
+                                   href="{{ url_for('teoria') }}">
+                                    <i class="bi bi-journal-bookmark text-accent"></i>Base Teórica (Projeto 1)
+                                </a>
+                            </li>
+                        </ul>
+                    </li>
+
+                    <!-- 3. Projeto 2 (Dropdown) -->
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle {% if is_p2 %}active{% endif %}"
+                           href="{{ url_for('projeto2') }}" id="nav-projeto2"
+                           role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-diagram-3 me-1"></i>Projeto 2
+                        </a>
+                        <ul class="dropdown-menu dropdown-menu-end glass-dropdown" aria-labelledby="nav-projeto2">
+                            <li>
+                                <a class="dropdown-item {% if request.endpoint == 'projeto2' %}active{% endif %}"
+                                   href="{{ url_for('projeto2') }}">
+                                    <i class="bi bi-grid-1x2 text-accent"></i>Visão Geral
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item {% if request.endpoint == 'projeto2_parte1' %}active{% endif %}"
+                                   href="{{ url_for('projeto2_parte1') }}">
+                                    <i class="bi bi-1-circle text-accent"></i>Parte 1 — K-Means
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item {% if request.endpoint == 'projeto2_parte2' %}active{% endif %}"
+                                   href="{{ url_for('projeto2_parte2') }}">
+                                    <i class="bi bi-2-circle text-accent"></i>Parte 2 — Algoritmos de Clustering
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item {% if request.endpoint == 'projeto2_parte3' %}active{% endif %}"
+                                   href="{{ url_for('projeto2_parte3') }}">
+                                    <i class="bi bi-3-circle text-accent"></i>Parte 3 — Agrupamento de Equipes
+                                </a>
+                            </li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li>
+                                <a class="dropdown-item {% if request.endpoint == 'projeto2_comparacao' %}active{% endif %}"
+                                   href="{{ url_for('projeto2_comparacao') }}">
+                                    <i class="bi bi-columns-gap text-accent"></i>Comparação dos Algoritmos
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item {% if request.endpoint == 'projeto2_teoria' %}active{% endif %}"
+                                   href="{{ url_for('projeto2_teoria') }}">
+                                    <i class="bi bi-journal-code text-accent"></i>Fundamentação Teórica
+                                </a>
+                            </li>
+                        </ul>
+                    </li>
                 </ul>
             </div>
         </div>
@@ -75,8 +156,8 @@
 
     <footer class="site-footer py-4">
         <div class="container d-flex flex-column flex-md-row justify-content-between gap-2 small">
-            <span>Projeto 1 · Licenciatura em Ciência de Dados</span>
-            <span>Flask · pandas · SciPy · Plotly</span>
+            <span>NBA Analytics · Laboratório de Ciência de Dados (UFAPE)</span>
+            <span>Flask · pandas · scikit-learn · SciPy · Plotly</span>
         </div>
     </footer>
 

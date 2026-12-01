@@ -1,0 +1,34 @@
+{# KPIs resumidos do modelo de clustering ativo #}
+<section class="row g-3 mb-4 fade-in" aria-label="Indicadores do agrupamento">
+    <div class="col-6 col-md-3">
+        <div class="glass-card kpi-card">
+            <i class="bi bi-database kpi-icon"></i>
+            <div class="kpi-value">{{ n_observations | num(0) }}</div>
+            <div class="kpi-label">{{ 'Franquias (30 times)' if selected_scope == 'all_teams' else 'Partidas Analisadas' }}</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="glass-card kpi-card">
+            <i class="bi bi-diagram-3 kpi-icon"></i>
+            <div class="kpi-value">{{ result.n_clusters_found }}</div>
+            <div class="kpi-label">Clusters Válidos ({{ algorithms[selected_algorithm].short_name }})</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="glass-card kpi-card">
+            <i class="bi bi-speedometer2 kpi-icon"></i>
+            <div class="kpi-value">
+                {{ (result.silhouette | num(4)) if result.silhouette is not none else 'N/D' }}
+            </div>
+            <div class="kpi-label">Silhouette Score [-1, +1]</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="glass-card kpi-card">
+            <i class="bi bi-exclamation-diamond kpi-icon"></i>
+            <div class="kpi-value">{{ result.n_noise }}</div>
+            <div class="kpi-label">Pontos de Ruído (Atípicos)</div>
+        </div>
+    </div>
+</section>
+

@@ -1,0 +1,50 @@
+{# Respostas críticas às 6 perguntas do basquete + amostra tabular opcional #}
+<section class="glass-card mb-4 fade-in" id="p2-perguntas">
+    <h2 class="h4 mb-1">Interpretação Crítica — Questões do Basquete</h2>
+    <p class="text-secondary small mb-3">
+        Leitura analítica contextualizada ao basquete da NBA sobre os grupos obtidos.
+    </p>
+    <div class="row g-3">
+        {% for qa in questions_answers %}
+        <div class="col-12 col-md-6">
+            <div class="p-3 rounded-3 h-100" style="background: rgba(15, 23, 42, 0.45); border: 1px solid var(--border);">
+                <h3 class="h6 text-accent mb-2">{{ qa.question }}</h3>
+                <p class="small text-secondary mb-0">{{ qa.answer }}</p>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <details class="mt-4 pt-3 border-top" style="border-color: var(--border) !important;">
+        <summary class="small fw-semibold text-accent" style="cursor: pointer;">
+            <i class="bi bi-table me-1"></i>Ver amostra das primeiras 35 observações rotuladas (clique para expandir)
+        </summary>
+        <div class="table-responsive mt-3">
+            <table class="table table-glass table-sm align-middle mb-0">
+                <thead>
+                    <tr>
+                        {% for col in display_cols %}
+                        <th>{{ col }}</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in sample_rows %}
+                    <tr>
+                        {% for val in row %}
+                        <td class="font-monospace small">
+                            {% if val is number %}
+                                {{ val | num(2) }}
+                            {% else %}
+                                {{ val if val is not none else '—' }}
+                            {% endif %}
+                        </td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </details>
+</section>
+
