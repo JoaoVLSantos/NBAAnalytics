@@ -5,11 +5,10 @@
 {% block content %}
 <header class="page-header fade-in">
     <span class="eyebrow"><i class="bi bi-columns-gap"></i> Projeto 2 · Tomada de Decisão</span>
-    <h1 class="page-title">Comparação dos 5 Algoritmos de Clustering</h1>
+    <h1 class="page-title">Comparação Multidimensional dos 5 Algoritmos</h1>
     <p class="page-subtitle">
-        Avaliação lado a lado entre <strong>K-Means</strong>, <strong>Hierarchical Clustering</strong>,
-        <strong>DBSCAN</strong>, <strong>Gaussian Mixture Model (GMM)</strong> e <strong>Spectral Clustering</strong>,
-        distinguindo a análise de <em>partidas</em> (Partes 1 &amp; 2) e de <em>equipes</em> (Parte 3 — 30 times).
+        Avaliação simultânea de <strong>Silhouette</strong> (com universo explícito), <strong>cobertura (%)</strong>,
+        <strong>Davies-Bouldin</strong> e <strong>Calinski-Harabasz</strong> sob hiperparâmetros idênticos e transparentes.
     </p>
 </header>
 
@@ -17,7 +16,7 @@
 <section class="glass-card filter-bar mb-4 fade-in" aria-label="Parâmetros de comparação">
     <form method="post" action="{{ url_for('projeto2_comparacao') }}">
         <div class="row g-3 align-items-end">
-            <div class="col-4 col-md-2">
+            <div class="col-6 col-md-2">
                 <label class="form-label" for="comp-k">Valor de K</label>
                 <select class="form-select" id="comp-k" name="k">
                     {% for k_opt in k_values %}
@@ -25,17 +24,25 @@
                     {% endfor %}
                 </select>
             </div>
-            <div class="col-4 col-md-2">
-                <label class="form-label" for="comp-eps">DBSCAN ε</label>
+            <div class="col-6 col-md-2">
+                <label class="form-label" for="comp-cov">Covariância GMM</label>
+                <select class="form-select" id="comp-cov" name="covariance_type">
+                    {% for opt in covariance_options %}
+                    <option value="{{ opt }}" {% if opt == selected_covariance %}selected{% endif %}>{{ opt }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label" for="comp-eps">DBSCAN <span class="symbol-exact">ε</span></label>
                 <input type="number" step="0.1" min="0.3" max="6.0" class="form-control"
                        id="comp-eps" name="eps" value="{{ selected_eps }}">
             </div>
-            <div class="col-4 col-md-2">
+            <div class="col-6 col-md-2">
                 <label class="form-label" for="comp-min">DBSCAN minPts</label>
                 <input type="number" step="1" min="2" max="20" class="form-control"
                        id="comp-min" name="min_samples" value="{{ selected_min_samples }}">
             </div>
-            <div class="col-12 col-md-6 d-grid">
+            <div class="col-12 col-md-4 d-grid">
                 <button type="submit" class="btn btn-accent py-2">
                     <i class="bi bi-arrow-repeat me-1"></i>Atualizar Comparativo Completo
                 </button>
@@ -47,110 +54,82 @@
 </section>
 
 <!-- 1. Comparação sobre PARTIDAS (Partes 1 & 2) -->
-<section class="glass-card mb-4 fade-in">
+{% for level_id, level_badge, level_title, comp, chart_id in [
+    ('matches', 'Nível 1 · Partidas (Partes 1 & 2)', 'Comparativo em ' ~ (n_matches | num(0)) ~ ' Partidas (' ~ (selected_teams | join(', ')) ~ ')', comp_matches, 'chart-comp-matches'),
+    ('teams', 'Nível 2 · Equipes (Parte 3)', 'Comparativo em Todas as ' ~ n_teams ~ ' Franquias da NBA', comp_teams, 'chart-comp-teams')
+] %}
+<section class="glass-card mb-4 fade-in" id="comp-section-{{ level_id }}">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div>
-            <span class="badge badge-accent mb-1">Nível 1 · Partidas (Partes 1 &amp; 2)</span>
-            <h2 class="h4 mb-0">Comparativo em {{ n_matches | num(0) }} Partidas ({{ selected_teams | join(', ') }})</h2>
+            <span class="badge {{ 'badge-accent' if level_id == 'matches' else 'badge-soft' }} mb-1">{{ level_badge }}</span>
+            <h2 class="h4 mb-0">{{ level_title }}</h2>
         </div>
     </div>
 
     <div class="table-responsive mb-3">
-        <table class="table table-glass table-sm align-middle mb-0">
+        <table class="table table-glass table-sm align-middle mb-0" id="comp-table-{{ level_id }}">
             <thead>
                 <tr>
                     <th>Algoritmo</th>
-                    <th>Família</th>
+                    <th>Configuração</th>
                     <th class="text-end">Clusters</th>
+                    <th class="text-end">Agrupados</th>
                     <th class="text-end">Ruído</th>
-                    <th class="text-end">Menor Cluster</th>
-                    <th class="text-end">Maior Cluster</th>
-                    <th class="text-end">Silhouette Score</th>
+                    <th class="text-end">Cobertura</th>
+                    <th class="text-end">Silhouette</th>
+                    <th>Universo</th>
+                    <th class="text-end">DB (↓)</th>
+                    <th class="text-end">CH (↑)</th>
                 </tr>
             </thead>
             <tbody>
-                {% for row in comp_matches.rows %}
-                <tr {% if row.key == comp_matches.best_algorithm %}class="fw-bold"{% endif %}>
+                {% for row in comp.rows %}
+                <tr {% if row.key == comp.best_algorithm %}class="fw-bold"{% endif %}>
                     <td>
                         {{ row.name }}
-                        {% if row.key == comp_matches.best_algorithm %}
-                        <span class="badge badge-accent ms-1">Melhor</span>
+                        {% if row.key == comp.best_algorithm %}
+                        <span class="badge badge-accent ms-1">Maior Silhouette (cobertura 100%)</span>
+                        {% elif row.partial_coverage and row.silhouette is not none %}
+                        <span class="badge badge-soft ms-1">Parcial ({{ row.coverage_pct | num(1) }}%)</span>
                         {% endif %}
                     </td>
-                    <td class="small text-secondary">{{ row.family }}</td>
+                    <td class="small text-secondary font-monospace">{{ row.config_summary }}</td>
                     <td class="text-end font-monospace">{{ row.n_clusters }}</td>
+                    <td class="text-end font-monospace">{{ row.grouped_count }}/{{ row.total_count }}</td>
                     <td class="text-end font-monospace">{{ row.n_noise }}</td>
-                    <td class="text-end font-monospace">{{ row.min_cluster_size }}</td>
-                    <td class="text-end font-monospace">{{ row.max_cluster_size }}</td>
-                    <td class="text-end font-monospace">
-                        {{ (row.silhouette | num(4)) if row.silhouette is not none else 'N/D' }}
-                    </td>
+                    <td class="text-end font-monospace">{{ row.coverage_pct | num(1) }}%</td>
+                    <td class="text-end font-monospace">{{ (row.silhouette | num(4)) if row.silhouette is not none else 'Indefinido' }}</td>
+                    <td class="small text-secondary">{{ row.eval_note }}</td>
+                    <td class="text-end font-monospace">{{ (row.davies_bouldin | num(4)) if row.davies_bouldin is not none else 'Indefinido' }}</td>
+                    <td class="text-end font-monospace">{{ (row.calinski_harabasz | num(2)) if row.calinski_harabasz is not none else 'Indefinido' }}</td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
+
+    {% if comp.common_subset %}
+    <div class="p-3 rounded-3 mb-3 small" style="background: rgba(15, 23, 42, 0.5); border: 1px solid var(--border);">
+        <strong class="text-light">Comparação Secundária no Subconjunto Comum ({{ comp.common_subset.n_common }}/{{ comp.common_subset.n_total }} · {{ comp.common_subset.common_pct | num(1) }}%):</strong>
+        <span class="text-secondary">{{ comp.common_subset.note }}</span>
+        <div class="mt-1 font-monospace text-secondary">
+            {% for s in comp.common_subset.scores %}
+            {{ s.algorithm }}={{ (s.silhouette_common | num(4)) if s.silhouette_common is not none else 'Indefinido' }}{% if not loop.last %} · {% endif %}
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
 
     <div class="p-3 rounded-3 mb-4 small" style="background: rgba(249, 115, 22, 0.08); border: 1px solid rgba(249, 115, 22, 0.25);">
-        <strong class="text-accent"><i class="bi bi-lightbulb me-1"></i>Conclusão (Partidas):</strong>
-        {{ comp_matches.summary }}
+        <strong class="text-accent"><i class="bi bi-lightbulb me-1"></i>Síntese Comparativa:</strong>
+        {{ comp.summary }}
     </div>
 
-    <div id="chart-comp-matches" class="chart-box"></div>
+    <div id="{{ chart_id }}" class="chart-box"></div>
 </section>
+{% endfor %}
 
-<!-- 2. Comparação sobre EQUIPES (Parte 3 — 30 Times) -->
-<section class="glass-card mb-4 fade-in">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <div>
-            <span class="badge badge-soft mb-1">Nível 2 · Equipes (Parte 3)</span>
-            <h2 class="h4 mb-0">Comparativo em Todas as {{ n_teams }} Franquias da NBA</h2>
-        </div>
-    </div>
-
-    <div class="table-responsive mb-3">
-        <table class="table table-glass table-sm align-middle mb-0">
-            <thead>
-                <tr>
-                    <th>Algoritmo</th>
-                    <th>Família</th>
-                    <th class="text-end">Clusters</th>
-                    <th class="text-end">Ruído</th>
-                    <th class="text-end">Menor Cluster</th>
-                    <th class="text-end">Maior Cluster</th>
-                    <th class="text-end">Silhouette Score</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for row in comp_teams.rows %}
-                <tr {% if row.key == comp_teams.best_algorithm %}class="fw-bold"{% endif %}>
-                    <td>
-                        {{ row.name }}
-                        {% if row.key == comp_teams.best_algorithm %}
-                        <span class="badge badge-accent ms-1">Melhor</span>
-                        {% endif %}
-                    </td>
-                    <td class="small text-secondary">{{ row.family }}</td>
-                    <td class="text-end font-monospace">{{ row.n_clusters }}</td>
-                    <td class="text-end font-monospace">{{ row.n_noise }}</td>
-                    <td class="text-end font-monospace">{{ row.min_cluster_size }}</td>
-                    <td class="text-end font-monospace">{{ row.max_cluster_size }}</td>
-                    <td class="text-end font-monospace">
-                        {{ (row.silhouette | num(4)) if row.silhouette is not none else 'N/D' }}
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-
-    <div class="p-3 rounded-3 mb-4 small" style="background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.25);">
-        <strong style="color: var(--info);"><i class="bi bi-lightbulb me-1"></i>Conclusão (Equipes):</strong>
-        {{ comp_teams.summary }}
-    </div>
-
-    <div id="chart-comp-teams" class="chart-box"></div>
-</section>
+{% include "components/_clustering_comparison_ari_and_general.html" %}
 {% endblock %}
 
 {% block scripts %}
@@ -161,4 +140,3 @@
     });
 </script>
 {% endblock %}
-

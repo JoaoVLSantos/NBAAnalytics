@@ -9,6 +9,13 @@
     <p class="hero-subtitle">
         Qualidade dos dados, detecção de outliers e estatística descritiva das principais
         métricas de box score: {{ target_vars | join(', ') }}.
+        {% if summary.min_date and summary.max_date %}
+        <span class="d-block mt-1 small text-secondary">
+            <i class="bi bi-calendar-range me-1 text-accent"></i>
+            Período coberto: <strong>{{ summary.min_date }}</strong> a <strong>{{ summary.max_date }}</strong>
+            (variável temporal <code>GAME_DATE</code> ordenada cronologicamente; {{ summary.n_games | num }} jogos × 2 equipes).
+        </span>
+        {% endif %}
     </p>
 </header>
 
@@ -21,7 +28,7 @@
     ('bi-shield', 'Times', summary.n_teams | num),
     ('bi-calendar-event', 'Jogos Únicos', summary.n_games | num),
     ('bi-check2-circle', 'Colunas Tratadas', summary.n_cols | num),
-    ('bi-exclamation-diamond', 'Células em falta', (summary.pct_missing | num) ~ ' %'),
+    ('bi-exclamation-diamond', 'Valores Ausentes', (summary.pct_missing | num) ~ ' %'),
     ] %}
     {% for icon, label, value in kpis %}
     <div class="col-6 col-md-4 col-xl-2">
@@ -37,32 +44,80 @@
 <!-- ================= DICIONÁRIO ================= -->
 <section class="glass-card mb-5 fade-in" aria-labelledby="dict-title">
     <h2 class="h4 mb-1" id="dict-title">Dicionário de Metadados</h2>
-    <p class="text-secondary small mb-3">Variáveis assinaladas com <span class="badge badge-accent">alvo</span> são
-        objeto da análise estatística.</p>
+    <p class="text-secondary small mb-3">
+        Variáveis assinaladas com <span class="badge badge-accent">alvo</span> integram os núcleos analíticos.
+        Inclui nome original no CSV bruto, tipo estatístico, tipo computacional (<code>dtype</code>), domínio, unidade, papel analítico e transformação aplicada.
+    </p>
     <div class="table-responsive">
         <table class="table table-glass align-middle" id="dictionary-table">
             <thead>
                 <tr>
                     <th>Coluna</th>
-                    <th>Nome</th>
-                    <th>Descrição</th>
-                    <th>Tipo</th>
-                    <th>Unidade</th>
+                    <th>Nome &amp; Descrição</th>
+                    <th>Tipo Estatístico / Computacional</th>
+                    <th>Domínio &amp; Unidade</th>
+                    <th>Papel &amp; Transformação</th>
                 </tr>
             </thead>
             <tbody>
                 {% for item in dictionary %}
                 <tr>
-                    <td><code>{{ item.column }}</code>
-                        {% if item.is_target %}<span class="badge badge-accent ms-1">alvo</span>{% endif %}</td>
-                    <td class="fw-semibold">{{ item.label }}</td>
-                    <td class="text-secondary">{{ item.desc }}</td>
-                    <td><span class="badge badge-soft">{{ item.type }}</span></td>
-                    <td>{{ item.unit }}</td>
+                    <td>
+                        <code>{{ item.column }}</code>
+                        {% if item.is_target %}<span class="badge badge-accent ms-1">alvo</span>{% endif %}
+                        {% if item.orig_name and item.orig_name != item.column %}
+                        <div class="small text-secondary mt-1">Original: <code>{{ item.orig_name }}</code></div>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div class="fw-semibold">{{ item.label }}</div>
+                        <div class="text-secondary small">{{ item.desc }}</div>
+                    </td>
+                    <td>
+                        <span class="badge badge-soft">{{ item.type }}</span>
+                        <div class="small text-secondary mt-1"><code>{{ item.dtype }}</code></div>
+                    </td>
+                    <td>
+                        <div class="small">{{ item.domain }}</div>
+                        <div class="small text-secondary">Unid.: {{ item.unit }}</div>
+                    </td>
+                    <td>
+                        <span class="badge badge-soft">{{ item.role }}</span>
+                        <div class="small text-secondary mt-1">{{ item.transformation }}</div>
+                    </td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
+    </div>
+    <div class="row g-3 mt-2 pt-3 border-top" style="border-color: var(--border) !important;">
+        <div class="col-lg-6">
+            <div class="p-3 rounded-3 h-100" style="background: rgba(255,255,255,0.02); border: 1px solid var(--border);">
+                <div class="small fw-bold text-accent mb-1">
+                    <i class="bi bi-funnel me-1"></i>Exclusão de Identificadores e Metadados no Clustering/Outliers
+                </div>
+                <p class="small text-secondary mb-0">
+                    Colunas de identificação e contexto (<code>TEAM_ID</code>, <code>GAME_ID</code>, <code>GAME_DATE</code>,
+                    <code>TEAM_ABBREVIATION</code>, <code>TEAM_NAME</code>, <code>MATCHUP</code>) são preservadas para
+                    rastreabilidade pela chave <code>(GAME_ID, TEAM_ID)</code>, filtros por franquia e ordenação cronológica,
+                    mas excluídas como entradas numéricas de clustering e detecção multivariada por não medirem desempenho esportivo.
+                </p>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="p-3 rounded-3 h-100" style="background: rgba(255,255,255,0.02); border: 1px solid var(--border);">
+                <div class="small fw-bold text-accent mb-1">
+                    <i class="bi bi-shield-exclamation me-1"></i>Codificação Binária de <code>WL</code>, Redundância e Data Leakage
+                </div>
+                <p class="small text-secondary mb-0">
+                    <code>WL</code> (<code>1</code> = vitória, <code>0</code> = derrota, tipo anulável <code>Int64</code>) permanece
+                    <strong>categórica binária</strong> — a codificação numérica não a torna quantitativa contínua. Em tarefas preditivas ou
+                    de agrupamento, <code>PLUS_MINUS</code>, <code>W</code>, <code>L</code> e <code>W_PCT</code> (registros acumulados pós-jogo/temporada)
+                    apresentam risco de <em>data leakage</em> e redundância linear; já as 7 variáveis do Projeto 2 (<code>PTS, REB, AST, STL, BLK, FG3M, PF</code>)
+                    evitam combinações determinísticas exatas (como <code>REB = OREB + DREB</code> e <code>PTS = 2·FGM + FG3M + FTM</code>).
+                </p>
+            </div>
+        </div>
     </div>
 </section>
 

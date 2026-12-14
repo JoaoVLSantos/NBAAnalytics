@@ -1,127 +1,150 @@
 {% extends "base.html" %}
 
-{% block title %}Estatística Descritiva{% endblock %}
-{% block meta_description %}Medidas de tendência central, dispersão e forma das métricas NBA, com histograma e boxplot interativos.{% endblock %}
+{% block title %}Estatística Descritiva · {{ bundle.scope_label }}{% endblock %}
+{% block meta_description %}Estatística descritiva completa, boxplot anotado, comparação entre equipes com Z-Score, assimetria com KDE, CV e IQR.{% endblock %}
 
 {% block content %}
 {% set var_meta = dictionary.get(selected_variable, {}) %}
 
 <header class="page-header fade-in">
-    <span class="eyebrow"><i class="bi bi-bar-chart-line"></i> Análise Univariada</span>
-    <h1 class="page-title">Estatística Descritiva</h1>
-    <p class="page-subtitle">
-        Distribuição de <strong>{{ var_meta.get('label', selected_variable) }}</strong>
-        {% if selected_team == 'ALL' %}em todos os times{% else %}no time <strong>{{ selected_team }}</strong>{% endif %}.
-    </p>
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3">
+        <div>
+            <span class="eyebrow"><i class="bi bi-bar-chart-line"></i> Projeto 1 · Análise Exploratória Completa</span>
+            <h1 class="page-title">Estatística Descritiva</h1>
+            <p class="page-subtitle">
+                Recorte Individual: <strong>{{ bundle.scope_label }}</strong> · Variável: <strong>{{ var_meta.get('label', selected_variable) }} ({{ selected_variable }})</strong>
+                | Grupo Comparativo: <strong>{{ selected_comp_teams | join(', ') }}</strong>
+            </p>
+        </div>
+        <a href="{{ url_for('outliers', team=selected_team, variable=selected_variable) }}" class="btn btn-sm badge-soft py-2 px-3">
+            <i class="bi bi-bullseye me-1 text-accent"></i>Abrir Módulo de Outliers (Etapa 3)
+        </a>
+    </div>
 </header>
 
-<!-- ================= FILTROS ================= -->
+<!-- ================= SUB-ABAS DOS 6 MÓDULOS ================= -->
+<div class="glass-card mb-4 fade-in py-3">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <span class="small fw-semibold text-secondary text-uppercase" style="letter-spacing: .06em;">Módulos Analíticos:</span>
+        <div class="subnav-pills" role="tablist" aria-label="Módulos de Estatística Descritiva">
+            {% for t in tabs %}
+            <a href="{{ url_for('descritiva', tab=t.id, team=selected_team, variable=selected_variable, comp_teams=selected_comp_teams|join(','), bar_metric=selected_bar_metric, z_ref=selected_z_ref, zscore_mode=('1' if selected_zscore_mode else '0'), iqr_k=selected_iqr_k) }}"
+               class="subnav-pill {% if t.id == selected_tab %}active{% endif %}"
+               role="tab" aria-selected="{{ 'true' if t.id == selected_tab else 'false' }}">
+                <i class="bi {{ t.icon }} me-1"></i><span>{{ t.title }}</span>
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<!-- ================= FILTROS INTERATIVOS PERSISTENTES ================= -->
 <form method="post" action="{{ url_for('descritiva') }}" class="glass-card filter-bar mb-4 fade-in" id="filter-form">
+    <input type="hidden" name="tab" value="{{ selected_tab }}">
     <div class="row g-3 align-items-end">
-        <div class="col-md-6">
-            <label for="team-select" class="form-label"><i class="bi bi-people me-1"></i>Time</label>
+        <div class="col-md-3">
+            <label for="team-select" class="form-label"><i class="bi bi-people me-1"></i>Recorte Individual</label>
             <select class="form-select" id="team-select" name="team" onchange="this.form.submit()">
-                <option value="ALL" {% if selected_team == 'ALL' %}selected{% endif %}>Todos os times</option>
+                <option value="ALL" {% if selected_team == 'ALL' %}selected{% endif %}>Liga Completa (ALL)</option>
                 {% for t in teams %}
                 <option value="{{ t }}" {% if t == selected_team %}selected{% endif %}>{{ t }}</option>
                 {% endfor %}
             </select>
         </div>
-        <div class="col-md-6">
-            <label for="variable-select" class="form-label"><i class="bi bi-sliders me-1"></i>Variável</label>
+        <div class="col-md-3">
+            <label for="variable-select" class="form-label"><i class="bi bi-sliders me-1"></i>Variável Alvo Principal</label>
             <select class="form-select" id="variable-select" name="variable" onchange="this.form.submit()">
                 {% for v in variables %}
-                <option value="{{ v }}" {% if v == selected_variable %}selected{% endif %}>
-                    {{ v }} — {{ dictionary.get(v, {}).get('label', v) }}
-                </option>
+                <option value="{{ v }}" {% if v == selected_variable %}selected{% endif %}>{{ v }} — {{ dictionary.get(v, {}).get('label', v) }}</option>
                 {% endfor %}
             </select>
         </div>
+        <div class="col-md-3">
+            <label for="iqr-k-select" class="form-label"><i class="bi bi-rulers me-1"></i>Regra IQR (Cercas)</label>
+            <select class="form-select" id="iqr-k-select" name="iqr_k" onchange="this.form.submit()">
+                <option value="1.5" {% if selected_iqr_k == 1.5 %}selected{% endif %}>k = 1,5 (Tukey Moderado)</option>
+                <option value="3.0" {% if selected_iqr_k == 3.0 %}selected{% endif %}>k = 3,0 (Tukey Extremo)</option>
+            </select>
+        </div>
+        <div class="col-md-3 d-grid">
+            <button type="submit" class="btn btn-accent py-2"><i class="bi bi-arrow-repeat me-1"></i>Atualizar Análises</button>
+        </div>
     </div>
-    <noscript><button type="submit" class="btn btn-accent mt-3">Aplicar filtros</button></noscript>
+
+    {% if selected_tab == 'comparacao' %}
+    <div class="row g-3 mt-1 pt-2 border-top" style="border-color: var(--border) !important;">
+        <div class="col-md-4">
+            <label for="bar-metric-select" class="form-label">Medida do Gráfico 1 (1 Variável)</label>
+            <select class="form-select" id="bar-metric-select" name="bar_metric" onchange="this.form.submit()">
+                {% for mk, mmeta in bundle.metric_labels.items() %}
+                <option value="{{ mk }}" {% if mk == selected_bar_metric %}selected{% endif %}>{{ mmeta.label }} ({{ mmeta.symbol }})</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label for="zscore-mode-select" class="form-label">Escala dos Gráficos Comparativos</label>
+            <select class="form-select" id="zscore-mode-select" name="zscore_mode" onchange="this.form.submit()">
+                <option value="1" {% if selected_zscore_mode %}selected{% endif %}>Padronizada (Z-Score)</option>
+                <option value="0" {% if not selected_zscore_mode %}selected{% endif %}>Escala Original (Unidades Reais)</option>
+            </select>
+        </div>
+        <div class="col-md-4">
+            <label for="z-ref-select" class="form-label">População de Referência (Z-Score)</label>
+            <select class="form-select" id="z-ref-select" name="z_ref" onchange="this.form.submit()">
+                <option value="league" {% if selected_z_ref == 'league' %}selected{% endif %}>Liga Completa (todas as partidas)</option>
+                <option value="group" {% if selected_z_ref == 'group' %}selected{% endif %}>Grupo de Equipes Selecionado</option>
+            </select>
+        </div>
+    </div>
+    {% else %}
+    <input type="hidden" name="bar_metric" value="{{ selected_bar_metric }}">
+    <input type="hidden" name="z_ref" value="{{ selected_z_ref }}">
+    <input type="hidden" name="zscore_mode" value="{{ '1' if selected_zscore_mode else '0' }}">
+    {% endif %}
+
+    <!-- Seletor do Grupo de Equipes Comparado -->
+    <div class="mt-3 pt-3 border-top" style="border-color: var(--border) !important;">
+        <span class="form-label d-block mb-2">
+            Equipes do Grupo Comparativo <span class="text-secondary fw-normal">(padrão: BOS, LAL, GSW; atualiza quadros e gráficos comparativos)</span>
+        </span>
+        <div class="d-flex flex-wrap gap-1">
+            {% for t in teams %}
+            <label class="btn btn-sm {% if t in selected_comp_teams %}btn-accent{% else %}badge-soft{% endif %} py-1 px-2" style="font-size: 0.75rem; cursor: pointer;">
+                <input type="checkbox" name="comp_teams" value="{{ t }}" class="d-none"
+                       {% if t in selected_comp_teams %}checked{% endif %}
+                       onchange="this.parentElement.classList.toggle('btn-accent', this.checked); this.parentElement.classList.toggle('badge-soft', !this.checked);">
+                {{ t }}
+            </label>
+            {% endfor %}
+        </div>
+    </div>
 </form>
 
-<!-- ================= GRID: GRÁFICO | TABELA ================= -->
-<div class="row g-4">
-    <!-- Coluna 1: gráfico -->
-    <div class="col-lg-7">
-        <section class="glass-card h-100 fade-in" aria-labelledby="chart-title">
-            <div class="d-flex justify-content-between align-items-center mb-2">
-                <h2 class="h5 mb-0" id="chart-title">Histograma &amp; Boxplot</h2>
-                <span class="badge badge-soft">n = {{ stats.n | num }}</span>
-            </div>
-            {% if graph_json %}
-            <div id="chart" class="chart-container" role="img"
-                 aria-label="Histograma e boxplot de {{ selected_variable }}">
-                <div class="chart-loading"><div class="spinner-border text-accent" role="status"></div></div>
-            </div>
-            <div class="chart-legend">
-                <span><i class="legend-line dash"></i>Média ({{ stats.mean | num }})</span>
-                <span><i class="legend-line dot"></i>Mediana ({{ stats.median | num }})</span>
-            </div>
-            {% else %}
-            <div class="empty-state">
-                <i class="bi bi-inbox"></i>
-                <p>Sem observações válidas para este filtro.</p>
-            </div>
-            {% endif %}
-        </section>
-    </div>
-
-    <!-- Coluna 2: medidas descritivas -->
-    <div class="col-lg-5">
-        <section class="glass-card h-100 fade-in" aria-labelledby="stats-title">
-            <h2 class="h5 mb-3" id="stats-title">Medidas Descritivas · {{ selected_variable }}</h2>
-
-            <div class="table-responsive">
-                <table class="table table-stats align-middle mb-3" id="stats-table">
-                    <tbody>
-                        {% for group, rows in stat_groups %}
-                        <tr class="group-row"><th colspan="3">{{ group }}</th></tr>
-                        {% for key, label, symbol in rows %}
-                        <tr>
-                            <td>{{ label }}</td>
-                            <td class="symbol">{{ symbol }}</td>
-                            <td class="value" id="stat-{{ key }}">
-                                {{ stats[key] | num(3 if key == 'skewness' else 2) }}{% if key == 'cv_pct' and stats[key] is not none %} %{% endif %}
-                                {% if key == 'mode' and stats.n_modes > 1 %}
-                                <span class="badge badge-soft ms-1" title="Distribuição multimodal: mostrada a menor moda">+{{ stats.n_modes - 1 }}</span>
-                                {% endif %}
-                            </td>
-                        </tr>
-                        {% endfor %}
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-
-            <!-- Interpretação automática -->
-            <div class="insight-grid">
-                <div class="insight">
-                    <span class="insight-label">Forma</span>
-                    <span class="insight-value">{{ skew_text }}</span>
-                </div>
-                <div class="insight">
-                    <span class="insight-label">Dispersão relativa</span>
-                    <span class="insight-value">{{ cv_text }}</span>
-                </div>
-                <div class="insight">
-                    <span class="insight-label">Valores em falta</span>
-                    <span class="insight-value">{{ stats.n_missing | num }}</span>
-                </div>
-            </div>
-        </section>
-    </div>
-</div>
+<!-- ================= CONTEÚDO DO MÓDULO ATIVO ================= -->
+{% if selected_tab == 'univariada' %}
+    {% include "components/_desc_tab_univariate.html" %}
+{% elif selected_tab == 'comparacao' %}
+    {% include "components/_desc_tab_comparison.html" %}
+{% elif selected_tab == 'assimetria' %}
+    {% include "components/_desc_tab_skewness.html" %}
+{% elif selected_tab == 'cv' %}
+    {% include "components/_desc_tab_cv.html" %}
+{% elif selected_tab == 'iqr' %}
+    {% include "components/_desc_tab_iqr.html" %}
+{% elif selected_tab == 'sintese' %}
+    {% include "components/_desc_tab_synthesis.html" %}
+{% endif %}
 {% endblock %}
 
 {% block scripts %}
-{% if graph_json %}
 <script>
-    // Figura Plotly serializada no servidor (plotly.io.to_json)
-    const figure = {{ graph_json | safe }};
-    // renderPlotlyChart (static/js/charts.js) invoca Plotly.newPlot(...)
-    renderPlotlyChart("chart", figure);
+    {% if selected_tab == 'univariada' and bundle.charts.boxplot %}
+    renderPlotlyChart("desc-boxplot-chart", {{ bundle.charts.boxplot | safe }});
+    {% elif selected_tab == 'comparacao' %}
+    {% if bundle.charts.bar_single %}renderPlotlyChart("desc-bar-single", {{ bundle.charts.bar_single | safe }});{% endif %}
+    {% if bundle.charts.bar_profile %}renderPlotlyChart("desc-bar-profile", {{ bundle.charts.bar_profile | safe }});{% endif %}
+    {% elif selected_tab == 'assimetria' and bundle.charts.kde_hist %}
+    renderPlotlyChart("desc-kde-chart", {{ bundle.charts.kde_hist | safe }});
+    {% endif %}
 </script>
-{% endif %}
 {% endblock %}

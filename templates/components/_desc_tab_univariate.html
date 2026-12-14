@@ -1,0 +1,129 @@
+<!-- MÓDULO 1: ANÁLISE UNIVARIADA, BOXPLOT COMPLETO E OUTLIERS -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-7">
+        <section class="glass-card h-100 fade-in" aria-labelledby="boxplot-title">
+            <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
+                <h2 class="h5 mb-0" id="boxplot-title">Boxplot Completo · {{ selected_variable }} ({{ bundle.scope_label }})</h2>
+                <span class="badge badge-accent">{{ stats.n | num }} válidos</span>
+            </div>
+            <p class="small text-secondary mb-2">
+                Exibe os 9 elementos obrigatórios: outliers superiores/inferiores, cercas teóricas (<code>LI</code>, <code>LS</code>),
+                bigodes observados, quartis (<code>Q₁</code>, <code>Q₃</code>), média (<code>x̄</code>), mediana (<code>Md</code>) e moda(s) (<code>Mo</code>).
+            </p>
+            {% if bundle.charts.boxplot %}
+            <div id="desc-boxplot-chart" class="chart-container" role="img" aria-label="Boxplot completo de {{ selected_variable }}">
+                <div class="chart-loading"><div class="spinner-border text-accent" role="status"></div></div>
+            </div>
+            <div class="row g-2 mt-2 small text-secondary">
+                <div class="col-sm-6"><strong>Cercas teóricas (k={{ selected_iqr_k|num(1) }}):</strong> [{{ stats.lower_fence|num }} ; {{ stats.upper_fence|num }}]</div>
+                <div class="col-sm-6"><strong>Bigodes observados:</strong> [{{ stats.lower_whisker|num }} ; {{ stats.upper_whisker|num }}]</div>
+            </div>
+            {% else %}
+            <div class="empty-state"><i class="bi bi-inbox"></i><p>Sem observações válidas neste recorte.</p></div>
+            {% endif %}
+        </section>
+    </div>
+
+    <div class="col-lg-5">
+        <section class="glass-card h-100 fade-in" aria-labelledby="stats-title">
+            <h2 class="h5 mb-3" id="stats-title">Medidas Descritivas · {{ selected_variable }} <span class="badge badge-soft ms-1">{{ bundle.unit }}</span></h2>
+            <div class="table-responsive">
+                <table class="table table-stats table-sm align-middle mb-3" id="stats-table">
+                    <tbody>
+                        <tr class="group-row"><th colspan="4">Amostra</th></tr>
+                        <tr><td>Observações válidas</td><td class="symbol">n</td><td class="small text-secondary">contagem</td><td class="value">{{ stats.n | num }}</td></tr>
+                        <tr><td>Valores ausentes</td><td class="symbol">n_mis</td><td class="small text-secondary">contagem</td><td class="value">{{ stats.n_missing | num }}</td></tr>
+                        {% for group, rows in stat_groups %}
+                        <tr class="group-row"><th colspan="4">{{ group }}</th></tr>
+                        {% for key, label, symbol in rows %}
+                        <tr>
+                            <td>{{ label }}</td>
+                            <td class="symbol">{{ symbol }}</td>
+                            <td class="small text-secondary">
+                                {% if key == 'variance' %}({{ bundle.unit }})²{% elif key == 'cv_pct' %}%{% elif key == 'skewness' %}adim.{% else %}{{ bundle.unit }}{% endif %}
+                            </td>
+                            <td class="value" id="stat-{{ key }}">
+                                {% if key == 'mode' %}
+                                    {% if stats.mode_informative %}
+                                        {{ stats.modes | join(', ') }}
+                                    {% else %}
+                                        <span class="text-secondary small">Amodal</span>
+                                    {% endif %}
+                                {% else %}
+                                    {{ stats[key] | num(3 if key == 'skewness' else 2) }}{% if key == 'cv_pct' and stats[key] is not none %} %{% endif %}
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                        {% endfor %}
+                        <tr class="group-row"><th colspan="4">Outliers (IQR k={{ selected_iqr_k | num(1) }})</th></tr>
+                        <tr><td>Inferiores (&lt; LI) / Superiores (&gt; LS)</td><td class="symbol">out</td><td class="small text-secondary">jogos</td><td class="value">{{ stats.n_outliers_low | num }} / {{ stats.n_outliers_high | num }}</td></tr>
+                        <tr><td>Total de outliers IQR</td><td class="symbol">Σ out</td><td class="small text-secondary">%</td><td class="value text-accent">{{ stats.n_outliers | num }} ({{ stats.pct_outliers | num(2) }} %)</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="small text-secondary mb-2">
+                <strong>Tipologia modal:</strong> {{ stats.mode_type }}{% if stats.mode_informative %} · frequência = {{ stats.mode_freq | num }}{% endif %}.
+            </div>
+            {% if stats.warnings %}
+            <div class="p-2 rounded-2 small text-warning mb-2" style="background: rgba(250, 204, 21, 0.08); border: 1px solid rgba(250, 204, 21, 0.25);">
+                {% for w in stats.warnings %}<div><i class="bi bi-exclamation-triangle me-1"></i>{{ w }}</div>{% endfor %}
+            </div>
+            {% endif %}
+        </section>
+    </div>
+</div>
+
+<!-- Identificação dos Outliers (reutilizando Etapa 3) e Fórmulas -->
+<section class="glass-card mb-4 fade-in" aria-labelledby="desc-outliers-title">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+            <h2 class="h5 mb-1" id="desc-outliers-title">Registros Classificados como Outliers (IQR k={{ selected_iqr_k | num(1) }})</h2>
+            <p class="text-secondary small mb-0">
+                Calculados pela camada centralizada da Etapa 3 (<code>analyze_iqr</code>) · {{ bundle.on_fences_count | num }} registro(s) exatamente sobre as cercas (não classificados).
+            </p>
+        </div>
+        <span class="badge badge-accent">{{ stats.n_outliers | num }} registro(s)</span>
+    </div>
+    {% if bundle.outlier_records %}
+    <div class="table-responsive">
+        <table class="table table-glass table-sm small align-middle mb-0" id="desc-outliers-table">
+            <thead>
+                <tr><th>Equipe</th><th>GAME_ID</th><th>TEAM_ID</th><th>Data</th><th>Confronto</th><th class="text-end">{{ selected_variable }}</th><th class="text-end">Cerca</th><th>Direção</th></tr>
+            </thead>
+            <tbody>
+                {% for r in bundle.outlier_records %}
+                <tr>
+                    <td><span class="badge badge-soft">{{ r.team }}</span></td>
+                    <td><code>{{ r.game_id }}</code></td>
+                    <td><code>{{ r.team_id }}</code></td>
+                    <td>{{ r.game_date }}</td>
+                    <td>{{ r.matchup }}</td>
+                    <td class="text-end fw-bold text-accent">{{ r.value | num }}</td>
+                    <td class="text-end">{{ r.fence | num }}</td>
+                    <td>{{ r.kind }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="small text-secondary mb-0">Nenhum outlier encontrado pelas cercas IQR para {{ selected_variable }} neste recorte.</p>
+    {% endif %}
+</section>
+
+<section class="glass-card fade-in">
+    <details>
+        <summary class="text-accent fw-semibold small" style="cursor: pointer;">Ver Fórmulas, Convenções e Unidades de Medida</summary>
+        <div class="row g-2 mt-2">
+            {% for f in formulas %}
+            <div class="col-md-6">
+                <div class="p-2 rounded-2 small" style="background: rgba(255,255,255,0.02); border: 1px solid var(--border);">
+                    <strong class="text-accent">{{ f.title }}</strong> <span class="badge badge-soft ms-1">{{ f.unit }}</span>
+                    <div class="math-block mt-1">{{ f.formula }}</div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </details>
+</section>

@@ -1,24 +1,39 @@
-{# Cards de perfil automático + tabela padronizada de médias por cluster #}
+{# Cards de perfil objetivo + distância B_k / M_k à origem + tabela padronizada de médias #}
 <section class="glass-card mb-4 fade-in" id="p2-perfis">
-    <h2 class="h4 mb-1">Perfis Identificados por Cluster</h2>
-    <p class="text-secondary small mb-3">
-        Classificação automática baseada nos centroides padronizados (Z-score) e médias reais em unidades originais.
-    </p>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <div>
+            <h2 class="h4 mb-1">Perfis Estatísticos Identificados por Cluster</h2>
+            <p class="text-secondary small mb-0">
+                Comparação frente à média do recorte analisado (Z-score populacional ddof = 0), distância à origem ($B_k$, $M_k$) e médias reais em unidades originais.
+            </p>
+        </div>
+        {% if result.empirical_centers_note %}
+        <span class="badge badge-soft">{{ result.empirical_centers_note }}</span>
+        {% endif %}
+    </div>
 
-    <div class="row g-3 mb-4">
+    <div class="row g-3 mb-4 mt-1">
         {% for prof in profiles %}
         <div class="col-12 col-md-6 col-xl-4">
             <div class="p-3 rounded-3 h-100"
                  style="background: rgba(15, 23, 42, 0.55); border-left: 4px solid {{ prof.color }}; border-top: 1px solid var(--border); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border);">
-                <div class="d-flex justify-content-between align-items-center mb-2">
+                <div class="d-flex justify-content-between align-items-center mb-2 gap-1 flex-wrap">
                     <span class="fw-bold" style="color: {{ prof.color }};">{{ prof.display_name }}</span>
-                    <span class="badge badge-soft">{{ prof.count }} ({{ prof.pct | num(1) }}%)</span>
+                    <div class="d-flex gap-1 align-items-center">
+                        {% if prof.cluster_id != -1 %}
+                        <span class="badge badge-soft font-monospace">B={{ prof.origin_distance_bk | num(2) }} · M={{ prof.max_abs_z_mk | num(2) }}</span>
+                        {% endif %}
+                        <span class="badge badge-soft">{{ prof.count }} ({{ prof.pct | num(1) }}%)</span>
+                    </div>
                 </div>
                 <h3 class="h6 mb-1">{{ prof.trait_title }}</h3>
                 <p class="text-secondary small mb-2">{{ prof.trait_desc }}</p>
+                {% if prof.is_closest_to_origin %}
+                <span class="badge badge-accent mb-2">Menor B_k (mais próximo da média amostral)</span>
+                {% endif %}
                 {% if prof.teams %}
                 <div class="small text-secondary">
-                    <strong>Times:</strong> {{ prof.teams | join(', ') }}
+                    <strong>Equipes representadas:</strong> {{ prof.teams | join(', ') }}
                 </div>
                 {% endif %}
             </div>
@@ -32,9 +47,10 @@
             <thead>
                 <tr>
                     <th>Cluster</th>
-                    <th>Perfil</th>
+                    <th>Padrão Observado</th>
                     <th class="text-end">Qtd.</th>
                     <th class="text-end">%</th>
+                    <th class="text-end">B_k / M_k</th>
                     {% for f in features %}
                     <th class="text-end">{{ f }} ({{ dictionary.get(f, {}).get('unit', 'unid.') }})</th>
                     {% endfor %}
@@ -46,9 +62,12 @@
                     <td class="fw-bold" style="color: {{ prof.color }};">{{ prof.display_name }}</td>
                     <td class="small">{{ prof.trait_title }}</td>
                     <td class="text-end font-monospace">{{ prof.count | num(0) }}</td>
-                    <td class="text-end font-monospace">{{ prof.pct | num(2) }} %</td>
+                    <td class="text-end font-monospace">{{ prof.pct | num(2) }}%</td>
+                    <td class="text-end font-monospace">
+                        {{ ((prof.origin_distance_bk | num(2)) ~ ' / ' ~ (prof.max_abs_z_mk | num(2))) if prof.cluster_id != -1 else '—' }}
+                    </td>
                     {% for f in features %}
-                    <td class="text-end font-monospace">{{ prof.means[f] | num(2) }}</td>
+                    <td class="text-end font-monospace" title="Mediana: {{ prof.medians[f] | num(2) }} · DP: {{ prof.stds[f] | num(2) }}">{{ prof.means[f] | num(2) }}</td>
                     {% endfor %}
                 </tr>
                 {% endfor %}
@@ -56,4 +75,3 @@
         </table>
     </div>
 </section>
-

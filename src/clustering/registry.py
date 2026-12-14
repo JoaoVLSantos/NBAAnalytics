@@ -42,7 +42,7 @@ ALGORITHM_REGISTRY: dict[str, AlgorithmSpec] = {
     ),
     "dbscan": AlgorithmSpec(
         key="dbscan",
-        name="DBSCAN (Baseado em Densidade + Ruído)",
+        name="DBSCAN (Densidade + Ruído)",
         short_name="DBSCAN",
         family="Densidade",
         supports_k=False,

@@ -1,6 +1,6 @@
 """
 Pacote `src.methods` — implementações individuais de cada método estatístico
-e algoritmo de deteção (um ficheiro por método).
+e algoritmo de detecção (um arquivo por método).
 
 Métodos de Diagnóstico de Dados Ausentes (Missing):
     * little_test.py          -> Teste MCAR de Little (1988)
@@ -8,7 +8,7 @@ Métodos de Diagnóstico de Dados Ausentes (Missing):
     * listing_schlittgen.py   -> Teste de Listing e Schlittgen (LS, 1998)
     * fairclough_logistic.py  -> Regressão Logística de Fairclough (1998/2002)
 
-Métodos de Deteção de Outliers / Anomalias:
+Métodos de Detecção de Outliers / Anomalias:
     * iqr_boxplot.py          -> IQR (Intervalo Interquartil) / Boxplot e extremos
     * zscore.py               -> Z-Score Clássico e Z-Score Modificado (MAD)
     * grubbs.py               -> Teste de Grubbs (ESD, 1950)

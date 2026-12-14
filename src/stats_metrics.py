@@ -1,17 +1,13 @@
 """
 stats_metrics.py
 ================
-Medidas de estatística descritiva univariada.
-
-Função principal:
-    calculate_univariate_stats(series) -> dict
+Medidas de estatística descritiva univariada e integração com o detector IQR (Etapa 3).
 
 Convenções adotadas:
-    * Variância e desvio padrão são AMOSTRAIS (ddof=1), i.e. divisor n-1.
-    * Quartis calculados por interpolação linear (padrão do pandas,
-      equivalente ao "type 7" de Hyndman & Fan / R).
-    * Assimetria = coeficiente de Fisher-Pearson AJUSTADO (G1),
-      obtido com scipy.stats.skew(..., bias=False).
+    * Variância e desvio padrão AMOSTRAIS (ddof = 1), unidades quadráticas vs. originais.
+    * Quartis calculados por interpolação linear (Hyndman & Fan tipo 7, padrão pandas/NumPy).
+    * Assimetria ajustada de Fisher-Pearson (G₁) via `scipy.stats.skew(..., bias=False)`.
+    * Cercas e máscara de outliers reutilizam exclusivamente `src.methods.iqr_boxplot.analyze_iqr`.
 """
 
 from __future__ import annotations
@@ -24,17 +20,14 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-# Casas decimais utilizadas no arredondamento
-_DEC = 2          # medidas na unidade da variável
-_DEC_SHAPE = 3    # medidas adimensionais de forma (assimetria)
+from .methods.iqr_boxplot import analyze_iqr
+
+_DEC = 2
+_DEC_SHAPE = 3
 
 
 def _round(value: Any, ndigits: int = _DEC) -> float | None:
-    """Converte para float nativo e arredonda; NaN/inf passam a None.
-
-    Devolver tipos nativos (e não numpy.float64) garante que o dicionário
-    é diretamente serializável em JSON e "limpo" para o template Jinja2.
-    """
+    """Converte para float nativo arredondado; NaN/inf retornam None."""
     if value is None:
         return None
     try:
@@ -46,113 +39,248 @@ def _round(value: Any, ndigits: int = _DEC) -> float | None:
     return round(v, ndigits)
 
 
-def _empty_result(n_missing: int) -> dict:
-    """Resultado padrão quando não existem observações válidas."""
-    keys = [
-        "mean", "median", "mode", "min", "max", "range", "q1", "q3",
-        "iqr", "variance", "std", "cv_pct", "skewness",
+def _compute_modes(clean: pd.Series) -> dict[str, Any]:
+    """Retorna todas as modas, frequência modal e tipologia (unimodal, bimodal, multimodal, amodal)."""
+    n_unique = int(clean.nunique())
+    if clean.empty or n_unique == 0:
+        return {
+            "modes": [],
+            "modes_raw": [],
+            "mode": None,
+            "mode_freq": 0,
+            "n_modes": 0,
+            "mode_informative": False,
+            "mode_type": "Indefinida (sem dados)",
+        }
+
+    if n_unique == 1:
+        val = float(clean.iloc[0])
+        return {
+            "modes": [_round(val)],
+            "modes_raw": [val],
+            "mode": _round(val),
+            "mode_freq": int(clean.size),
+            "n_modes": 1,
+            "mode_informative": True,
+            "mode_type": "Unimodal (distribuição constante)",
+        }
+
+    vc = clean.value_counts()
+    max_freq = int(vc.max())
+    min_freq = int(vc.min())
+    if max_freq == min_freq:
+        return {
+            "modes": [],
+            "modes_raw": [],
+            "mode": None,
+            "mode_freq": max_freq,
+            "n_modes": 0,
+            "mode_informative": False,
+            "mode_type": f"Sem moda destacada (todos os {n_unique} valores têm frequência {max_freq})",
+        }
+
+    sorted_modes = sorted(float(v) for v in vc[vc == max_freq].index.tolist())
+    n_modes = len(sorted_modes)
+    if n_modes == 1:
+        m_type = "Unimodal"
+    elif n_modes == 2:
+        m_type = "Bimodal"
+    else:
+        m_type = f"Multimodal ({n_modes} modas)"
+
+    rounded_modes = [_round(m) for m in sorted_modes if _round(m) is not None]
+    return {
+        "modes": rounded_modes,
+        "modes_raw": sorted_modes,
+        "mode": rounded_modes[0] if rounded_modes else None,
+        "mode_freq": max_freq,
+        "n_modes": n_modes,
+        "mode_informative": True,
+        "mode_type": m_type,
+    }
+
+
+def _empty_result(n_missing: int, iqr_k: float) -> dict[str, Any]:
+    """Resultado canônico quando não existem observações válidas."""
+    null_keys = [
+        "mean", "median", "mode", "min", "max", "range", "q1", "q3", "iqr",
+        "variance", "std", "cv_pct", "skewness", "lower_fence", "upper_fence",
+        "lower_whisker", "upper_whisker", "n_outliers_low", "n_outliers_high",
+        "n_outliers", "pct_outliers", "dr_iqr_median", "ratio_range_iqr",
     ]
-    result = {k: None for k in keys}
-    result.update({"n": 0, "n_missing": n_missing, "n_modes": 0})
-    return result
+    res: dict[str, Any] = {k: None for k in null_keys}
+    res.update({
+        "applicable": False,
+        "n": 0,
+        "n_missing": n_missing,
+        "modes": [],
+        "mode_freq": 0,
+        "n_modes": 0,
+        "mode_informative": False,
+        "mode_type": "Indefinida (sem observações válidas)",
+        "iqr_k": iqr_k,
+        "iqr_zero": False,
+        "pct_within_iqr": None,
+        "warnings": ["Nenhuma observação numérica válida no recorte selecionado."],
+        "raw": {},
+    })
+    return res
 
 
-def calculate_univariate_stats(series: pd.Series) -> dict:
-    """Calcula as principais medidas descritivas de uma variável numérica.
-
-    Parameters
-    ----------
-    series : pd.Series
-        Coluna numérica (valores não numéricos são convertidos em NaN
-        e, tal como os valores em falta, ignorados no cálculo).
-
-    Returns
-    -------
-    dict
-        n, n_missing                -> contagens
-        mean, median, mode, n_modes -> tendência central
-        min, max, range, q1, q3, iqr-> posição
-        variance, std, cv_pct       -> dispersão (amostral, ddof=1)
-        skewness                    -> forma (Fisher-Pearson ajustado)
-    """
+def calculate_univariate_stats(series: pd.Series, *, iqr_k: float = 1.5) -> dict[str, Any]:
+    """Calcula medidas descritivas completas e integra cercas/outliers via `analyze_iqr`."""
     numeric = pd.to_numeric(series, errors="coerce")
+    numeric = numeric.mask(np.isinf(numeric))
     clean = numeric.dropna()
     n = int(clean.size)
     n_missing = int(numeric.size - n)
 
     if n == 0:
-        return _empty_result(n_missing)
+        return _empty_result(n_missing, iqr_k)
 
-    # ---------------- Tendência central ----------------
-    mean = clean.mean()
-    median = clean.median()
-    modes = clean.mode()                       # pode haver mais do que uma moda
-    mode = modes.iloc[0] if not modes.empty else np.nan
+    mean_raw = float(clean.mean())
+    median_raw = float(clean.median())
+    mode_info = _compute_modes(clean)
 
-    # ---------------- Posição ----------------
-    minimum, maximum = clean.min(), clean.max()
-    amplitude = maximum - minimum
-    q1, q3 = clean.quantile(0.25), clean.quantile(0.75)
-    iqr = q3 - q1
+    min_raw = float(clean.min())
+    max_raw = float(clean.max())
+    range_raw = float(max_raw - min_raw)
+    q1_raw = float(clean.quantile(0.25, interpolation="linear"))
+    q3_raw = float(clean.quantile(0.75, interpolation="linear"))
+    iqr_raw = float(q3_raw - q1_raw)
 
-    # ---------------- Dispersão (amostral) ----------------
-    # Com n = 1 a variância amostral é indefinida (divisão por zero).
-    variance = clean.var(ddof=1) if n > 1 else np.nan
-    std = clean.std(ddof=1) if n > 1 else np.nan
+    variance_raw = float(clean.var(ddof=1)) if n > 1 else None
+    std_raw = float(clean.std(ddof=1)) if n > 1 else None
+    cv_raw = (std_raw / mean_raw) * 100.0 if (std_raw is not None and mean_raw != 0.0) else None
 
-    # CV% = (s / média) * 100 — indefinido se a média for 0.
-    cv_pct = (std / mean) * 100 if (mean != 0 and not np.isnan(std)) else np.nan
-
-    # ---------------- Forma ----------------
-    # O estimador ajustado (bias=False) requer n >= 3. Para séries
-    # constantes o scipy devolve NaN e emite um RuntimeWarning: silenciamos.
-    if n >= 3:
+    skew_raw: float | None = None
+    if n >= 3 and std_raw is not None and std_raw > 0.0:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=RuntimeWarning)
-            skewness = stats.skew(clean.to_numpy(dtype=float), bias=False)
-    else:
-        skewness = np.nan
+            sk = float(stats.skew(clean.to_numpy(dtype=float), bias=False))
+            if not math.isnan(sk) and not math.isinf(sk):
+                skew_raw = sk
+
+    # Integração com a Etapa 3 (sem reimplementar IQR)
+    iqr_analysis = analyze_iqr(clean.to_frame(name="_X"), "_X", k=iqr_k)
+    iqr_det = iqr_analysis["details"]
+    lower_fence = float(iqr_det["lower_fence"])
+    upper_fence = float(iqr_det["upper_fence"])
+    lower_whisker = iqr_det["lower_whisker"]
+    upper_whisker = iqr_det["upper_whisker"]
+
+    # Proporção real dentro de [Q1, Q3] (importante em variáveis discretas com empates)
+    pct_within_iqr = float(((clean >= q1_raw) & (clean <= q3_raw)).mean() * 100.0)
+    dr_raw = (iqr_raw / median_raw) * 100.0 if median_raw != 0.0 else None
+    ra_raw = (range_raw / iqr_raw) if iqr_raw > 0.0 else None
+
+    warnings_list: list[str] = list(iqr_analysis["warnings"])
+    if n == 1:
+        warnings_list.append("Com n = 1, variância, desvio padrão (ddof=1), CV e assimetria são indefinidos.")
+    elif std_raw == 0.0:
+        warnings_list.append("Distribuição constante (s = 0, IQR = 0): assimetria é indefinida.")
+    if mean_raw == 0.0 and n > 1:
+        warnings_list.append("Média igual a zero: Coeficiente de Variação (CV) é matematicamente indefinido.")
+
+    raw_values = {
+        "n": n,
+        "mean": mean_raw,
+        "median": median_raw,
+        "modes": mode_info["modes_raw"],
+        "min": min_raw,
+        "max": max_raw,
+        "range": range_raw,
+        "q1": q1_raw,
+        "q3": q3_raw,
+        "iqr": iqr_raw,
+        "variance": variance_raw,
+        "std": std_raw,
+        "cv_pct": cv_raw,
+        "skewness": skew_raw,
+        "lower_fence": lower_fence,
+        "upper_fence": upper_fence,
+        "lower_whisker": lower_whisker,
+        "upper_whisker": upper_whisker,
+        "dr_iqr_median": dr_raw,
+        "ratio_range_iqr": ra_raw,
+        "pct_within_iqr": pct_within_iqr,
+    }
 
     return {
+        "applicable": True,
         "n": n,
         "n_missing": n_missing,
-        "mean": _round(mean),
-        "median": _round(median),
-        "mode": _round(mode),
-        "n_modes": int(modes.size),
-        "min": _round(minimum),
-        "max": _round(maximum),
-        "range": _round(amplitude),
-        "q1": _round(q1),
-        "q3": _round(q3),
-        "iqr": _round(iqr),
-        "variance": _round(variance),
-        "std": _round(std),
-        "cv_pct": _round(cv_pct),
-        "skewness": _round(skewness, _DEC_SHAPE),
+        "mean": _round(mean_raw),
+        "median": _round(median_raw),
+        "mode": mode_info["mode"],
+        "modes": mode_info["modes"],
+        "mode_freq": mode_info["mode_freq"],
+        "n_modes": mode_info["n_modes"],
+        "mode_informative": mode_info["mode_informative"],
+        "mode_type": mode_info["mode_type"],
+        "min": _round(min_raw),
+        "max": _round(max_raw),
+        "range": _round(range_raw),
+        "q1": _round(q1_raw),
+        "q3": _round(q3_raw),
+        "iqr": _round(iqr_raw),
+        "variance": _round(variance_raw),
+        "std": _round(std_raw),
+        "cv_pct": _round(cv_raw),
+        "skewness": _round(skew_raw, _DEC_SHAPE),
+        "iqr_k": iqr_k,
+        "lower_fence": _round(lower_fence),
+        "upper_fence": _round(upper_fence),
+        "lower_whisker": _round(lower_whisker),
+        "upper_whisker": _round(upper_whisker),
+        "n_outliers_low": iqr_det["n_low"],
+        "n_outliers_high": iqr_det["n_high"],
+        "n_outliers": iqr_analysis["n_outliers"],
+        "pct_outliers": iqr_analysis["pct_outliers"],
+        "iqr_zero": bool(iqr_raw == 0.0),
+        "pct_within_iqr": _round(pct_within_iqr, 1),
+        "dr_iqr_median": _round(dr_raw),
+        "ratio_range_iqr": _round(ra_raw),
+        "warnings": warnings_list,
+        "raw": raw_values,
     }
 
 
 def interpret_skewness(skewness: float | None) -> str:
-    """Interpretação qualitativa do coeficiente de assimetria.
-
-    Regra prática (Bulmer, 1979):
-        |g| < 0.5        -> aproximadamente simétrica
-        0.5 <= |g| < 1   -> moderadamente assimétrica
-        |g| >= 1         -> fortemente assimétrica
-    """
+    """Critério heurístico de Bulmer (1979): <0,5 aprox. simétrica; 0,5–1 moderada; ≥1 forte."""
     if skewness is None:
-        return "Indeterminada (dados insuficientes)"
+        return "Indeterminada (dados insuficientes ou série constante)"
     magnitude = abs(skewness)
     if magnitude < 0.5:
         return "Aproximadamente simétrica"
     side = "à direita (positiva)" if skewness > 0 else "à esquerda (negativa)"
-    level = "Moderadamente" if magnitude < 1 else "Fortemente"
+    level = "Moderadamente" if magnitude < 1.0 else "Fortemente"
     return f"{level} assimétrica {side}"
 
 
+def describe_skewness_direction_and_intensity(skewness: float | None) -> dict[str, str]:
+    """Separa formalmente sinal/direção numérica da intensidade heurística de Bulmer."""
+    if skewness is None:
+        return {"direction": "Indefinida", "intensity": "Indefinida", "summary": interpret_skewness(None)}
+    if abs(skewness) < 1e-9:
+        direction = "Nula (G₁ ≈ 0)"
+    elif skewness > 0:
+        direction = "Positiva (cauda à direita)"
+    else:
+        direction = "Negativa (cauda à esquerda)"
+
+    mag = abs(skewness)
+    if mag < 0.5:
+        intensity = "Desprezível / aproximadamente simétrica (|G₁| < 0,5)"
+    elif mag < 1.0:
+        intensity = "Moderada (0,5 ≤ |G₁| < 1,0)"
+    else:
+        intensity = "Forte (|G₁| ≥ 1,0)"
+    return {"direction": direction, "intensity": intensity, "summary": interpret_skewness(skewness)}
+
+
 def interpret_cv(cv_pct: float | None) -> str:
-    """Classificação habitual da dispersão relativa pelo CV%."""
+    """Classificação heurística habitual da dispersão relativa pelo CV%."""
     if cv_pct is None:
         return "Indeterminada"
     cv = abs(cv_pct)

@@ -1,36 +1,84 @@
 """
 routes/outliers.py
 ==================
-Rota `/outliers`: auditoria por coluna e deteção univariada/multivariada de outliers.
+Rota `/outliers`: auditoria por coluna, separação explícita entre Escopo Univariado (1D)
+e Escopo Multivariado (7D), concordância de Jaccard, gráficos e registros rastreáveis.
 """
 
 from __future__ import annotations
 
 from flask import Flask, render_template, request
 
-from src.config import ALL_TEAMS, OUTLIER_METHODS
+from src.config import ALL_TEAMS, DEFAULT_GROUP_TEAMS, OUTLIER_METHODS
 from src.data_prep import DATA_DICTIONARY, TEAM_COL
 from src.data_store import (
+    get_cached_outlier_scope,
     get_clean_df,
     get_column_outlier_summary,
     get_quantitative_variables,
     get_target_variables,
     get_teams,
 )
-from src.outlier_detection import (
-    OUTLIER_THEORY_GUIDE,
-    detect_outliers_dbscan,
-    detect_outliers_ecod,
-    detect_outliers_grubbs,
-    detect_outliers_iqr,
-    detect_outliers_knn,
-    detect_outliers_lof,
-    detect_outliers_modified_zscore,
-    detect_outliers_zscore,
-    grubbs_test_summary,
-    iqr_bounds,
+from src.outlier_detection import CONCEPTUAL_DISTINCTIONS, OUTLIER_THEORY_GUIDE
+from src.outlier_service import MULTIVARIATE_METHODS, UNIVARIATE_METHODS
+from src.visualization.outlier_charts import (
+    build_multivariate_outlier_figure,
+    build_score_or_comparison_figure,
+    build_univariate_outlier_figure,
 )
-from src.visualization.plotly_theme import build_outliers_figure
+
+VALID_CONTAM = (0.01, 0.02, 0.05, 0.10)
+VALID_KNN_K = (3, 5, 10, 15)
+VALID_LOF_K = (10, 20, 30)
+VALID_MIN_SAMPLES = (4, 5, 8, 12)
+VALID_EPS = (None, 0.5, 0.65, 1.0, 1.5, 2.0, 2.25, 2.5)
+
+
+def _parse_float_choice(raw: str | None, valid: tuple[float, ...], default: float) -> float:
+    try:
+        val = round(float(raw), 4) if raw is not None and raw != "" else default
+    except (TypeError, ValueError):
+        return default
+    for opt in valid:
+        if abs(val - opt) < 1e-6:
+            return opt
+    return default
+
+
+def _parse_int_choice(raw: str | None, valid: tuple[int, ...], default: int) -> int:
+    try:
+        val = int(raw) if raw is not None and raw != "" else default
+    except (TypeError, ValueError):
+        return default
+    return val if val in valid else default
+
+
+def _parse_eps(raw: str | None) -> float | None:
+    if raw is None or raw in ("", "auto", "None"):
+        return None
+    try:
+        val = round(float(raw), 2)
+    except (TypeError, ValueError):
+        return None
+    return val if val in VALID_EPS else None
+
+
+def _parse_team_key(raw_team: str | None, teams: list[str]) -> tuple[str, list[str]]:
+    default_group_key = ",".join(DEFAULT_GROUP_TEAMS)
+    if not raw_team or raw_team == ALL_TEAMS:
+        return ALL_TEAMS, teams
+    if raw_team == "GROUP_DEFAULT":
+        chosen = [t for t in DEFAULT_GROUP_TEAMS if t in teams]
+        return (",".join(chosen), chosen) if chosen else (ALL_TEAMS, teams)
+    if "," in raw_team:
+        chosen = sorted({t.strip() for t in raw_team.split(",") if t.strip() in teams})
+        if chosen:
+            key = default_group_key if chosen == sorted(DEFAULT_GROUP_TEAMS) else ",".join(chosen)
+            return key, chosen
+        return ALL_TEAMS, teams
+    if raw_team in teams:
+        return raw_team, [raw_team]
+    return ALL_TEAMS, teams
 
 
 def register(app: Flask) -> None:
@@ -38,7 +86,7 @@ def register(app: Flask) -> None:
 
     @app.route("/outliers", methods=["GET", "POST"], endpoint="outliers")
     def outliers():
-        """Deteção de valores inconsistentes e outliers univariados e multivariados."""
+        """Detecção auditável separando Escopo Univariado (1D) e Escopo Multivariado (7D)."""
         df = get_clean_df()
         teams = get_teams()
         target_vars = get_target_variables()
@@ -47,82 +95,111 @@ def register(app: Flask) -> None:
 
         params = request.form if request.method == "POST" else request.args
 
-        team = params.get("team", ALL_TEAMS)
-        if team != ALL_TEAMS and team not in teams:
-            team = ALL_TEAMS
+        scope = params.get("scope", "univariate")
+        if scope not in ("univariate", "multivariate"):
+            scope = "univariate"
+
+        team_key, selected_team_list = _parse_team_key(params.get("team", ALL_TEAMS), teams)
         variable = params.get("variable", quant_vars[0])
         if variable not in quant_vars:
             variable = quant_vars[0]
-        method = params.get("method", "iqr")
-        if method not in OUTLIER_METHODS:
-            method = "iqr"
 
-        subset = df if team == ALL_TEAMS else df[df[TEAM_COL] == team]
-        series = subset[variable]
+        allowed_methods = MULTIVARIATE_METHODS if scope == "multivariate" else UNIVARIATE_METHODS
+        method = params.get("method", allowed_methods[0])
+        if method not in allowed_methods:
+            method = allowed_methods[0]
 
-        masks = {
-            "iqr": detect_outliers_iqr(series, k=1.5),
-            "iqr_ext": detect_outliers_iqr(series, k=3.0),
-            "zscore": detect_outliers_zscore(series, threshold=3.0),
-            "mod_zscore": detect_outliers_modified_zscore(series, threshold=3.5),
-            "grubbs": detect_outliers_grubbs(series, alpha=0.05),
-            "ecod": detect_outliers_ecod(subset, target_vars, contamination=0.05),
-            "knn": detect_outliers_knn(subset, target_vars, contamination=0.05),
-            "dbscan": detect_outliers_dbscan(subset, target_vars),
-            "lof": detect_outliers_lof(subset, target_vars, contamination=0.05),
-        }
+        contamination = _parse_float_choice(params.get("contamination"), VALID_CONTAM, 0.05)
+        knn_k = _parse_int_choice(params.get("knn_k"), VALID_KNN_K, 5)
+        lof_k = _parse_int_choice(params.get("lof_k"), VALID_LOF_K, 20)
+        eps_val = _parse_eps(params.get("eps"))
+        min_samples = _parse_int_choice(params.get("min_samples"), VALID_MIN_SAMPLES, 8)
 
-        active_mask = masks[method]
-        lower_iqr, upper_iqr = iqr_bounds(series.dropna(), k=1.5) if not series.dropna().empty else (None, None)
-        lower_ext, upper_ext = iqr_bounds(series.dropna(), k=3.0) if not series.dropna().empty else (None, None)
-        grubbs_info = grubbs_test_summary(series, alpha=0.05)
+        vis_mode = params.get("vis_mode", "pca")
+        if vis_mode not in ("pca", "scatter"):
+            vis_mode = "pca"
+        vis_x = params.get("vis_x", target_vars[0])
+        if vis_x not in target_vars:
+            vis_x = target_vars[0]
+        vis_y = params.get("vis_y", target_vars[2] if len(target_vars) > 2 else target_vars[-1])
+        if vis_y not in target_vars:
+            vis_y = target_vars[2] if len(target_vars) > 2 else target_vars[-1]
 
-        method_counts = [
-            {
-                "key": k,
-                "label": label,
-                "count": int(m.sum()),
-                "pct": round(float(m.mean() * 100), 2) if len(m) else 0.0,
-            }
-            for k, (label, m) in zip(OUTLIER_METHODS.keys(), zip(OUTLIER_METHODS.values(), masks.values()))
-        ]
-
-        outlier_df = subset[active_mask].sort_values(by=variable, ascending=False)
-        extra_var = [variable] if variable not in target_vars else []
-        display_cols = [
-            c for c in ["GAME_DATE", TEAM_COL, "MATCHUP", "WL"] + extra_var + target_vars if c in outlier_df.columns
-        ]
-        outlier_rows = (
-            outlier_df[display_cols]
-            .head(50)
-            .astype(object)
-            .where(outlier_df[display_cols].head(50).notna(), None)
-            .values.tolist()
+        variable_cache_key = "__7D__" if scope == "multivariate" else variable
+        analysis = get_cached_outlier_scope(
+            team_key,
+            scope,
+            variable_cache_key,
+            method,
+            contamination,
+            knn_k,
+            lof_k,
+            eps_val,
+            min_samples,
         )
 
-        graph_json = build_outliers_figure(subset, variable, active_mask, method) if not subset.empty else None
+        subset = df if team_key == ALL_TEAMS else df[df[TEAM_COL].isin(selected_team_list)]
+        active_result = analysis["active_result"]
+
+        vis_note = None
+        if scope == "multivariate":
+            mv_fig = build_multivariate_outlier_figure(
+                subset, target_vars, active_result, vis_mode=vis_mode, vis_x=vis_x, vis_y=vis_y
+            )
+            graph_json = mv_fig["graph_json"] if mv_fig else None
+            vis_note = mv_fig["note"] if mv_fig else None
+        else:
+            graph_json = build_univariate_outlier_figure(subset, variable, active_result)
+
+        score_graph_json = build_score_or_comparison_figure(analysis["method_cards"], active_result)
+        iqr_det = analysis["iqr_details"]
+        iqr_ext_det = analysis["iqr_ext_details"]
 
         return render_template(
             "outliers.html",
             teams=teams,
+            default_group_key=",".join(DEFAULT_GROUP_TEAMS),
             variables=quant_vars,
+            target_vars=target_vars,
             methods=OUTLIER_METHODS,
+            scope_methods=allowed_methods,
             dictionary=DATA_DICTIONARY,
-            selected_team=team,
+            distinctions=CONCEPTUAL_DISTINCTIONS,
+            column_summary=col_summary,
+            n_base_rows=len(df),
+            n_base_cols=df.shape[1],
+            theory_guide=OUTLIER_THEORY_GUIDE,
+            selected_scope=scope,
+            selected_team=team_key,
             selected_variable=variable,
             selected_method=method,
-            method_counts=method_counts,
-            column_summary=col_summary,
-            theory_guide=OUTLIER_THEORY_GUIDE,
-            grubbs_info=grubbs_info,
-            n_total=len(subset),
-            n_outliers=int(active_mask.sum()),
-            pct_outliers=round(float(active_mask.mean() * 100), 2) if len(subset) else 0.0,
-            lower_iqr=lower_iqr,
-            upper_iqr=upper_iqr,
-            lower_ext=lower_ext,
-            upper_ext=upper_ext,
-            outlier_cols=display_cols,
-            outlier_rows=outlier_rows,
+            selected_contamination=contamination,
+            selected_knn_k=knn_k,
+            selected_lof_k=lof_k,
+            selected_eps=eps_val,
+            selected_min_samples=min_samples,
+            selected_vis_mode=vis_mode,
+            selected_vis_x=vis_x,
+            selected_vis_y=vis_y,
+            valid_contam=VALID_CONTAM,
+            valid_knn_k=VALID_KNN_K,
+            valid_lof_k=VALID_LOF_K,
+            valid_eps=VALID_EPS,
+            valid_min_samples=VALID_MIN_SAMPLES,
+            analysis=analysis,
+            active_result=active_result,
+            method_counts=analysis["method_cards"],
+            grubbs_info=analysis["grubbs_info"],
+            n_total=analysis["n_total"],
+            n_outliers=analysis["n_outliers"],
+            pct_outliers=analysis["pct_outliers"],
+            lower_iqr=iqr_det.get("lower_fence"),
+            upper_iqr=iqr_det.get("upper_fence"),
+            lower_ext=iqr_ext_det.get("lower_fence"),
+            upper_ext=iqr_ext_det.get("upper_fence"),
+            outlier_cols=analysis["record_cols"],
+            outlier_rows=analysis["record_rows"],
+            vis_note=vis_note,
             graph_json=graph_json,
+            score_graph_json=score_graph_json,
         )

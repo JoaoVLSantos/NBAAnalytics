@@ -23,9 +23,8 @@
         <div class="col-12 col-md-6">
             <div class="p-3 rounded-3 h-100" style="background: rgba(15, 23, 42, 0.48); border: 1px solid var(--border);">
                 <strong class="d-block small mb-1">{{ item.title }}</strong>
-                <div class="px-2 py-1 rounded-2 mb-2"
-                     style="background: rgba(249, 115, 22, 0.08); border: 1px solid rgba(249, 115, 22, 0.22);">
-                    <code class="d-block small">{{ item.formula }}</code>
+                <div class="math-block mb-2">
+                    {{ item.formula }}
                 </div>
                 <p class="small text-secondary mb-0">{{ item.explanation }}</p>
             </div>
@@ -73,16 +72,14 @@
                         <h3 class="h6 fw-bold mb-0">{{ alg.name }}</h3>
                         <span class="badge badge-soft">{{ alg.family }}</span>
                     </div>
-                    <div class="px-2 py-2 rounded-2 mb-3"
-                         style="background: rgba(249, 115, 22, 0.08); border: 1px solid rgba(249, 115, 22, 0.22);">
-                        <code class="d-block text-center small">{{ alg.formula }}</code>
+                    <div class="math-block mb-3">
+                        {{ alg.formula }}
                     </div>
-                    <p class="small text-secondary mb-2">
-                        <strong class="text-light">Como funciona:</strong> {{ alg.how_it_works }}
-                    </p>
-                    <p class="small text-secondary mb-3">
-                        <strong class="text-light">Vantagens e Limitações:</strong> {{ alg.pros_cons }}
-                    </p>
+                    <p class="small text-secondary mb-1"><strong class="text-light">Definição &amp; Objetivo:</strong> {{ alg.definition }} {{ alg.objective }}</p>
+                    <p class="small text-secondary mb-1"><strong class="text-light">Etapas:</strong> {{ alg.steps }}</p>
+                    <p class="small text-secondary mb-1"><strong class="text-light">Hiperparâmetros e Pressupostos:</strong> {{ alg.hyperparams }} — {{ alg.assumptions }}</p>
+                    <p class="small text-secondary mb-1"><strong class="text-light">Correspondência com o código:</strong> {{ alg.implementation_alignment }}</p>
+                    <p class="small text-secondary mb-3"><strong class="text-light">Vantagens e Limitações:</strong> {{ alg.pros_cons }}</p>
                 </div>
 
                 <div class="d-flex gap-2 pt-2 border-top" style="border-color: var(--border) !important;">
@@ -104,5 +101,29 @@
         {% endfor %}
     </div>
 </section>
+
+{% if theory_references %}
+<section class="glass-card mt-4 fade-in" id="teoria-referencias">
+    <h2 class="h4 mb-2">4. Referências Acadêmicas e Fontes Consultadas</h2>
+    <div class="row g-4 small">
+        <div class="col-12 col-lg-6">
+            <h3 class="h6 text-accent">Fontes Consultadas no Desenvolvimento</h3>
+            <ul class="text-secondary ps-3 mb-0">
+                {% for ref in theory_references.consulted %}
+                <li class="mb-2"><strong>{{ ref.title }}:</strong> {{ ref.detail }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+        <div class="col-12 col-lg-6">
+            <h3 class="h6 text-accent">Literatura Metodológica Original</h3>
+            <ul class="text-secondary ps-3 mb-0">
+                {% for ref in theory_references.methodological %}
+                <li class="mb-2"><strong>{{ ref.title }}:</strong> {{ ref.detail }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+</section>
+{% endif %}
 {% endblock %}
 

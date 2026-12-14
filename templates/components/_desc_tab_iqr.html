@@ -1,0 +1,96 @@
+<!-- MÓDULO 5: INTERVALO INTERQUARTIL (IQR), TABELA OBRIGATÓRIA, SENSIBILIDADE E QUADRO COMPARATIVO -->
+<section class="glass-card mb-4 fade-in" aria-labelledby="iqr-mandatory-title">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-3 gap-2">
+        <div>
+            <h2 class="h5 mb-1" id="iqr-mandatory-title">1. Tabela Obrigatória de Posição e Dispersão · {{ selected_variable }} <span class="badge badge-soft ms-1">{{ bundle.unit }}</span></h2>
+            <p class="text-secondary small mb-0">Quartis computados por interpolação linear (Hyndman-Fan tipo 7). Compara Q₁, Q₃ e IQR lado a lado com mínimo, máximo, amplitude, desvio padrão e mediana.</p>
+        </div>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-glass table-sm align-middle mb-0" id="iqr-mandatory-table">
+            <thead>
+                <tr>
+                    <th>Equipe</th><th>Variável</th>
+                    <th class="text-end">Q₁</th><th class="text-end">Q₃</th><th class="text-end text-accent">IQR</th>
+                    <th class="text-end">Mín</th><th class="text-end">Máx</th><th class="text-end">Amplitude</th><th class="text-end">DP (s)</th><th class="text-end">Mediana</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in bundle.iqr_table_rows %}
+                <tr>
+                    <td><span class="badge badge-soft">{{ r.team }}</span></td>
+                    <td><code>{{ selected_variable }}</code></td>
+                    <td class="text-end">{{ r.q1 | num }}</td>
+                    <td class="text-end">{{ r.q3 | num }}</td>
+                    <td class="text-end fw-bold text-accent">{{ r.iqr | num }}</td>
+                    <td class="text-end">{{ r.min | num }}</td>
+                    <td class="text-end">{{ r.max | num }}</td>
+                    <td class="text-end">{{ r.range | num }}</td>
+                    <td class="text-end">{{ r.std | num }}</td>
+                    <td class="text-end">{{ r.median | num }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <section class="glass-card h-100 fade-in">
+            <h2 class="h5 mb-2">2. Interpretação Prática e Comparação (IQR vs Amplitude &amp; s)</h2>
+            <p class="small text-secondary mb-2">{{ bundle.iqr_analysis.practical }}</p>
+            <p class="small text-secondary mb-0">{{ bundle.iqr_analysis.vs_range_std }}</p>
+        </section>
+    </div>
+
+    <div class="col-lg-6">
+        <section class="glass-card h-100 fade-in">
+            <h2 class="h5 mb-2">3. Análise de Sensibilidade aos Extremos (Etapa 3 · k = {{ selected_iqr_k | num(1) }})</h2>
+            <p class="small text-secondary mb-2">{{ bundle.iqr_analysis.sensitivity_text }}</p>
+            <p class="small text-secondary mb-0">
+                <strong>Cercas vs Bigodes:</strong> Cercas LI={{ stats.lower_fence|num }}, LS={{ stats.upper_fence|num }};
+                Bigodes observados [{{ stats.lower_whisker|num }} ; {{ stats.upper_whisker|num }}];
+                {{ bundle.on_fences_count | num }} registro(s) exatamente sobre LI ou LS.
+            </p>
+        </section>
+    </div>
+</div>
+
+<section class="glass-card fade-in" aria-labelledby="iqr-matrix-title">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-3 gap-2">
+        <div>
+            <h2 class="h5 mb-1" id="iqr-matrix-title">4. Quadro-Resumo Obrigatório de IQR (7 Variáveis × Equipes)</h2>
+            <p class="text-secondary small mb-0">Compare IQR apenas dentro de cada variável (unidades distintas entre linhas): <span class="badge badge-soft">★ Menor IQR</span> · <span class="badge badge-accent">▲ Maior IQR</span></p>
+        </div>
+        <span class="badge badge-soft">Grupo: {{ selected_comp_teams | join(', ') }}</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-glass table-sm align-middle mb-0" id="iqr-matrix-table">
+            <thead>
+                <tr>
+                    <th>Variável (Unid.)</th>
+                    {% for t in selected_comp_teams %}<th class="text-end">{{ t }} (IQR)</th>{% endfor %}
+                    <th>Concentração central / dispersão</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in bundle.matrices.iqr %}
+                <tr>
+                    <td><code>{{ row.var }}</code> <span class="small text-secondary">({{ row.unit }})</span></td>
+                    {% for c in row.cells %}
+                    <td class="text-end">
+                        <span class="fw-semibold">{{ c.value | num }}</span>
+                        {% if c.is_min %}<span class="badge badge-soft ms-1">★</span>{% endif %}
+                        {% if c.is_max %}<span class="badge badge-accent ms-1">▲</span>{% endif %}
+                    </td>
+                    {% endfor %}
+                    <td class="small text-secondary">
+                        {% if row.extremes.min_teams %}★ {{ row.extremes.min_teams | join('/') }} ({{ row.extremes.min_val | num }}) vs ▲ {{ row.extremes.max_teams | join('/') }} ({{ row.extremes.max_val | num }}){% else %}Indefinido{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>

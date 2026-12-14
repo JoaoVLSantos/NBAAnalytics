@@ -1,34 +1,75 @@
-{# KPIs resumidos do modelo de clustering ativo #}
-<section class="row g-3 mb-4 fade-in" aria-label="Indicadores do agrupamento">
-    <div class="col-6 col-md-3">
-        <div class="glass-card kpi-card">
+{# KPIs resumidos do modelo de clustering ativo + cobertura e alertas #}
+<section class="row g-3 mb-3 fade-in" aria-label="Indicadores do agrupamento">
+    <div class="col-6 col-lg">
+        <div class="glass-card kpi-card h-100">
             <i class="bi bi-database kpi-icon"></i>
             <div class="kpi-value">{{ n_observations | num(0) }}</div>
             <div class="kpi-label">{{ 'Franquias (30 times)' if selected_scope == 'all_teams' else 'Partidas Analisadas' }}</div>
         </div>
     </div>
-    <div class="col-6 col-md-3">
-        <div class="glass-card kpi-card">
+    <div class="col-6 col-lg">
+        <div class="glass-card kpi-card h-100">
             <i class="bi bi-diagram-3 kpi-icon"></i>
             <div class="kpi-value">{{ result.n_clusters_found }}</div>
             <div class="kpi-label">Clusters Válidos ({{ algorithms[selected_algorithm].short_name }})</div>
         </div>
     </div>
-    <div class="col-6 col-md-3">
-        <div class="glass-card kpi-card">
-            <i class="bi bi-speedometer2 kpi-icon"></i>
-            <div class="kpi-value">
-                {{ (result.silhouette | num(4)) if result.silhouette is not none else 'N/D' }}
-            </div>
-            <div class="kpi-label">Silhouette Score [-1, +1]</div>
+    <div class="col-6 col-lg">
+        <div class="glass-card kpi-card h-100">
+            <i class="bi bi-pie-chart kpi-icon"></i>
+            <div class="kpi-value">{{ result.coverage_pct | num(1) }}%</div>
+            <div class="kpi-label">Cobertura ({{ result.grouped_count }}/{{ result.n_total }})</div>
         </div>
     </div>
-    <div class="col-6 col-md-3">
-        <div class="glass-card kpi-card">
+    <div class="col-6 col-lg">
+        <div class="glass-card kpi-card h-100">
+            <i class="bi bi-speedometer2 kpi-icon"></i>
+            <div class="kpi-value">
+                {{ (result.silhouette | num(4)) if result.silhouette is not none else 'Indefinido' }}
+            </div>
+            <div class="kpi-label">
+                Silhouette [-1, +1]
+                {% if result.eval_universe == 'clustered_only' %}
+                <span class="badge badge-soft ms-1">Somente agrupados</span>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-lg">
+        <div class="glass-card kpi-card h-100">
             <i class="bi bi-exclamation-diamond kpi-icon"></i>
             <div class="kpi-value">{{ result.n_noise }}</div>
-            <div class="kpi-label">Pontos de Ruído (Atípicos)</div>
+            <div class="kpi-label">
+                Ruído (-1)
+                {% if result.core_count is not none %}
+                · {{ result.core_count }} core / {{ result.border_count }} borda
+                {% endif %}
+            </div>
         </div>
     </div>
 </section>
 
+{% if result.warnings_list or result.limitations %}
+<section class="glass-card mb-4 fade-in small" style="border-color: rgba(245, 158, 11, 0.35);">
+    <div class="d-flex flex-wrap gap-3 align-items-start">
+        <i class="bi bi-shield-exclamation text-warning fs-5"></i>
+        <div class="flex-grow-1">
+            <strong class="d-block text-warning mb-1">Diagnóstico de Validade, Convergência e Limitações</strong>
+            {% for lim in result.limitations %}
+            <div class="text-secondary">• {{ lim }}</div>
+            {% endfor %}
+            {% for warn in result.warnings_list %}
+            <div class="text-secondary">• <em>Aviso técnico:</em> {{ warn }}</div>
+            {% endfor %}
+            {% if result.davies_bouldin is not none or result.calinski_harabasz is not none %}
+            <div class="mt-2 pt-2 border-top text-secondary" style="border-color: var(--border) !important;">
+                <strong>Métricas complementares ({{ result.eval_universe }}):</strong>
+                Davies-Bouldin = <code>{{ result.davies_bouldin if result.davies_bouldin is not none else 'Indefinido' }}</code> (menor melhor) ·
+                Calinski-Harabasz = <code>{{ result.calinski_harabasz if result.calinski_harabasz is not none else 'Indefinido' }}</code> (maior melhor) ·
+                Convenção: {{ prepared.scaling_note }}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</section>
+{% endif %}

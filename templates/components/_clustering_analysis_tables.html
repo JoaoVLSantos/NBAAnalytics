@@ -1,0 +1,169 @@
+{# Tabelas objetivas: Líderes por Variável, Proximidade B_k/M_k, Matriz Equipe x Cluster e D_TV #}
+<section class="row g-4 mb-4 fade-in" id="p2-tabelas-analiticas">
+    <div class="col-12 col-xl-7">
+        <div class="glass-card h-100">
+            <h2 class="h5 mb-1">Liderança Independente por Variável</h2>
+            <p class="text-secondary small mb-3">
+                Comparação direta em precisão total das médias originais (um mesmo cluster pode liderar múltiplas métricas; empates são exibidos).
+                {% if feature_leaders.noise_excluded > 0 %}
+                <strong>{{ feature_leaders.noise_excluded }} registro(s) de ruído (-1)</strong> excluídos do ranking.
+                {% endif %}
+            </p>
+            {% if feature_leaders.leaders %}
+            <div class="table-responsive">
+                <table class="table table-glass table-sm align-middle mb-0" id="feature-leaders-table">
+                    <thead>
+                        <tr>
+                            <th>Variável</th>
+                            <th>Líder(es)</th>
+                            <th class="text-end">Média Líder</th>
+                            <th class="text-end">2º Lugar</th>
+                            <th class="text-end">Dif. Abs. (ΔZ)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in feature_leaders.leaders %}
+                        <tr>
+                            <td>
+                                <strong>{{ item.variable }}</strong>
+                                <span class="text-secondary small">({{ item.unit }})</span>
+                            </td>
+                            <td class="fw-semibold text-accent">{{ item.leader_names }}</td>
+                            <td class="text-end font-monospace">{{ item.best_value | num(2) }}</td>
+                            <td class="text-end font-monospace text-secondary">
+                                {{ item.runner_up_name }}
+                                {% if item.runner_up_value is not none %}({{ item.runner_up_value | num(2) }}){% endif %}
+                            </td>
+                            <td class="text-end font-monospace">
+                                {{ ('+' ~ (item.gap | num(2)) ~ ' (' ~ (item.z_gap | num(2)) ~ 'σ)') if item.gap is not none else '—' }}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="small text-secondary mb-0">Nenhum cluster válido formado para calcular liderança.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="col-12 col-xl-5">
+        <div class="glass-card h-100">
+            <h2 class="h5 mb-1">Proximidade à Origem Padronizada ($B_k$ e $M_k$)</h2>
+            <p class="text-secondary small mb-3">{{ origin_summary.note }}</p>
+            {% if origin_summary.rows %}
+            <div class="table-responsive">
+                <table class="table table-glass table-sm align-middle mb-0" id="origin-bk-table">
+                    <thead>
+                        <tr>
+                            <th>Cluster</th>
+                            <th class="text-end">Qtd.</th>
+                            <th class="text-end">B_k (σ)</th>
+                            <th class="text-end">M_k = max|z|</th>
+                            <th>Maior Pico</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in origin_summary.rows %}
+                        <tr {% if row.is_closest %}class="fw-bold"{% endif %}>
+                            <td style="color: {{ row.color }};">
+                                {{ row.display_name }}
+                                {% if row.is_closest %}
+                                <span class="badge badge-accent ms-1">Menor B_k</span>
+                                {% endif %}
+                            </td>
+                            <td class="text-end font-monospace">{{ row.count }}</td>
+                            <td class="text-end font-monospace">{{ row.origin_distance_bk | num(4) }}</td>
+                            <td class="text-end font-monospace">{{ row.max_abs_z_mk | num(3) }}</td>
+                            <td class="small">{{ row.dominant_var }} ({{ "%+.2f" | format(row.dominant_z) }}σ)</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="small text-secondary mb-0">Sem clusters válidos para calcular B_k e M_k.</p>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if team_cluster_matrix.rows %}
+    <div class="col-12">
+        <div class="glass-card">
+            <h2 class="h5 mb-1">
+                {% if team_cluster_matrix.scope == 'selected_teams' %}
+                Matriz Equipe × Cluster (Observações Equipe-Partida e Proporção % por Equipe)
+                {% else %}
+                Mapeamento das 30 Franquias × Cluster (Parte 3)
+                {% endif %}
+            </h2>
+            <p class="text-secondary small mb-3">
+                {% if team_cluster_matrix.scope == 'selected_teams' %}
+                Denominador por linha = total de observações equipe-partida da equipe (incluindo ruído como categoria explícita quando houver).
+                {% else %}
+                Alocação de cada franquia aos grupos formados no espaço das médias por equipe, acompanhada da contagem de jogos (`N_GAMES`).
+                {% endif %}
+            </p>
+            <div class="table-responsive">
+                <table class="table table-glass table-sm align-middle mb-0" id="team-cluster-matrix-table">
+                    <thead>
+                        <tr>
+                            <th>Equipe</th>
+                            <th class="text-end">{{ 'Obs.' if team_cluster_matrix.scope == 'selected_teams' else 'N_GAMES' }}</th>
+                            {% for col in team_cluster_matrix.columns %}
+                            <th class="text-end" style="color: {{ col.color }};">{{ col.name }}</th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for trow in team_cluster_matrix.rows %}
+                        <tr>
+                            <td class="fw-semibold">{{ trow.team }}</td>
+                            <td class="text-end font-monospace">{{ trow.n_games if team_cluster_matrix.scope == 'all_teams' else trow.total }}</td>
+                            {% for col in team_cluster_matrix.columns %}
+                            <td class="text-end font-monospace">
+                                {% set cnt = trow.counts[col.cluster_id] %}
+                                {% set pct = trow.pcts[col.cluster_id] %}
+                                {% if team_cluster_matrix.scope == 'all_teams' %}
+                                    {{ '●' if cnt > 0 else '—' }}
+                                {% else %}
+                                    {{ cnt }} <span class="text-secondary small">({{ pct | num(1) }}%)</span>
+                                {% endif %}
+                            </td>
+                            {% endfor %}
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                    {% if team_cluster_matrix.scope == 'selected_teams' %}
+                    <tfoot>
+                        <tr class="fw-bold">
+                            <td>Total do Recorte</td>
+                            <td class="text-end font-monospace">{{ team_cluster_matrix.totals.total }}</td>
+                            {% for col in team_cluster_matrix.columns %}
+                            <td class="text-end font-monospace">
+                                {{ team_cluster_matrix.totals.counts[col.cluster_id] }}
+                                <span class="text-secondary small">({{ team_cluster_matrix.totals.pcts[col.cluster_id] | num(1) }}%)</span>
+                            </td>
+                            {% endfor %}
+                        </tr>
+                    </tfoot>
+                    {% endif %}
+                </table>
+            </div>
+
+            {% if team_similarity and team_similarity.available %}
+            <div class="mt-3 pt-3 border-top small text-secondary" style="border-color: var(--border) !important;">
+                <strong class="text-light">Similaridade por Distância de Variação Total $D_{TV}(P, Q)$:</strong>
+                {{ team_similarity.note }}
+                <div class="mt-1 font-monospace">
+                    {% for pair in team_similarity.pairs[:6] %}
+                    {{ pair.team_a }}×{{ pair.team_b }}: D_TV={{ pair.d_tv | num(4) }} ({{ pair.similarity_pct | num(1) }}%){% if not loop.last %} · {% endif %}
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+</section>

@@ -1,0 +1,135 @@
+<!-- ================= 5. AUDITORIA DE DOMÍNIO, TEMPORAL E POR COLUNA ================= -->
+{% if audit %}
+<section class="glass-card mb-5 fade-in" id="domain-audit-section" aria-labelledby="domain-audit-title">
+    <h2 class="h4 mb-1" id="domain-audit-title">5. Auditoria de Consistência, Domínio, Datas e Valores Especiais</h2>
+    <p class="text-secondary small mb-4">
+        Verificação centralizada sobre <code>GAME_DATE</code>, codificação binária de <code>WL</code>, chave composta
+        <code>(GAME_ID, TEAM_ID)</code>, identidades esportivas do basquete e balanço por coluna.
+    </p>
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="p-3 rounded-3 h-100" style="background: rgba(255,255,255,0.02); border: 1px solid var(--border);">
+                <div class="small fw-bold text-accent mb-1"><i class="bi bi-calendar3 me-1"></i>Variável Temporal (<code>GAME_DATE</code>)</div>
+                <div class="small text-secondary">
+                    Tipo: <code>{{ audit.temporal.dtype }}</code><br>
+                    Válidas: <strong>{{ audit.temporal.n_valid | num }}</strong> · Inválidas: <strong>{{ audit.temporal.n_invalid | num }}</strong><br>
+                    Intervalo: <code>{{ audit.temporal.min_date }}</code> → <code>{{ audit.temporal.max_date }}</code><br>
+                    Ordenada cronologicamente: <strong>{{ 'Sim' if audit.temporal.is_sorted else 'Não' }}</strong>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="p-3 rounded-3 h-100" style="background: rgba(255,255,255,0.02); border: 1px solid var(--border);">
+                <div class="small fw-bold text-accent mb-1"><i class="bi bi-toggle-on me-1"></i>Categórica Binária (<code>WL</code>)</div>
+                <div class="small text-secondary">
+                    Tipo computacional: <code>{{ audit.wl_audit.dtype }}</code> (1 = Vitória, 0 = Derrota)<br>
+                    Já numéricas (0/1): <strong>{{ audit.wl_audit.valid_numeric | num }}</strong> · De texto (W/L): <strong>{{ audit.wl_audit.converted_from_text | num }}</strong><br>
+                    Fora do domínio: <strong>{{ audit.wl_audit.invalid_count | num }}</strong> · Divergências vs W/L: <strong>{{ audit.wl_audit.sequential_mismatches | num }}</strong>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="p-3 rounded-3 h-100" style="background: rgba(255,255,255,0.02); border: 1px solid var(--border);">
+                <div class="small fw-bold text-accent mb-1"><i class="bi bi-diagram-2 me-1"></i>Unicidade e Duplicidades</div>
+                <div class="small text-secondary">
+                    Duplicatas exatas de linha: <strong>{{ audit.duplicates.exact_duplicates | num }}</strong><br>
+                    Duplicatas na chave <code>(GAME_ID, TEAM_ID)</code>: <strong>{{ audit.duplicates.key_duplicates | num }}</strong><br>
+                    Jogos únicos (<code>GAME_ID</code>): <strong>{{ audit.duplicates.unique_game_ids | num }}</strong> (2 registros legítimos/jogo)<br>
+                    <span class="d-inline-block mt-1">{{ audit.duplicates.explanation }}</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4 mb-4">
+        <div class="col-lg-12">
+            <h3 class="h6 fw-bold text-accent mb-2">Regras de Domínio do Basquete Verificadas</h3>
+            <div class="table-responsive">
+                <table class="table table-glass table-sm align-middle mb-0" id="domain-rules-table">
+                    <thead>
+                        <tr>
+                            <th>Regra de Consistência</th>
+                            <th class="text-end">Violações</th>
+                            <th>Estado</th>
+                            <th>Observação Metodológica</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in audit.domain_rules %}
+                        <tr>
+                            <td><code>{{ r.rule }}</code></td>
+                            <td class="text-end fw-bold">{{ r.violations | num }}</td>
+                            <td>
+                                {% if r.violations == 0 %}
+                                <span class="badge badge-soft" style="color: #a3e635; border-color: rgba(163,230,53,.3);">{{ r.status }}</span>
+                                {% else %}
+                                <span class="badge badge-accent">{{ r.status }}</span>
+                                {% endif %}
+                            </td>
+                            <td class="small text-secondary">{{ r.note }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <details>
+        <summary class="text-accent fw-semibold small" style="cursor: pointer;">
+            Ver auditoria detalhada das {{ audit.column_audit | length }} colunas (zeros, negativos, fora do domínio, corrigidos e preservados)
+        </summary>
+        <div class="table-responsive mt-3">
+            <table class="table table-glass table-sm align-middle mb-0" id="column-audit-table">
+                <thead>
+                    <tr>
+                        <th>Coluna</th>
+                        <th>Tipo Estatístico</th>
+                        <th class="text-end">Total</th>
+                        <th class="text-end">Ausentes</th>
+                        <th class="text-end">Zeros</th>
+                        <th class="text-end">Negativos</th>
+                        <th class="text-end">Corrigidos</th>
+                        <th class="text-end">Preservados</th>
+                        <th>Regra de Validação</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in audit.column_audit %}
+                    <tr>
+                        <td><code>{{ c.column }}</code><div class="small text-secondary"><code>{{ c.dtype_clean }}</code></div></td>
+                        <td class="small">{{ c.stat_type }}</td>
+                        <td class="text-end">{{ c.total | num }}</td>
+                        <td class="text-end">{{ c.missing | num }}</td>
+                        <td class="text-end">{{ c.zeros if c.zeros is not none else '—' }}</td>
+                        <td class="text-end">{{ c.negatives if c.negatives is not none else '—' }}</td>
+                        <td class="text-end">{{ c.corrected | num }}</td>
+                        <td class="text-end">{{ c.preserved | num }}</td>
+                        <td class="small text-secondary">{{ c.rule }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </details>
+</section>
+
+<!-- ================= 6. POLÍTICA EXPLÍCITA DE TRATAMENTO (6 ETAPAS) ================= -->
+<section class="glass-card fade-in" id="treatment-policy-section" aria-labelledby="policy-title">
+    <h2 class="h5 mb-1" id="policy-title">6. Política Explícita de Tratamento da Base</h2>
+    <p class="text-secondary small mb-3">
+        Separação explícita entre padronização estrutural, correção determinística de falhas de coleta e preservação de extremos esportivos reais.
+    </p>
+    <div class="row g-3">
+        {% for item in audit.treatment_policy %}
+        <div class="col-md-6 col-lg-4">
+            <div class="p-3 rounded-3 h-100" style="background: rgba(255,255,255,0.02); border: 1px solid var(--border);">
+                <div class="small fw-bold text-accent mb-1">{{ loop.index }}. {{ item.step }}</div>
+                <p class="small text-secondary mb-0">{{ item.desc }}</p>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+{% endif %}

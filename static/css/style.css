@@ -395,3 +395,53 @@ code { color: var(--accent-2); font-family: var(--mono); font-size: 0.85em; }
     border-color: rgba(249, 115, 22, 0.45);
     box-shadow: 0 6px 18px -8px var(--accent-glow);
 }
+
+/* ---------- Acessibilidade, KaTeX responsivo e Estado de Carregamento ---------- */
+.skip-link {
+    position: fixed; top: 0.75rem; left: 0.75rem; z-index: 1080;
+    padding: 0.55rem 1rem; border-radius: 0.65rem;
+    background: var(--accent); color: #0a0e17; font-weight: 700; text-decoration: none;
+}
+
+:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.math-block {
+    background: rgba(249, 115, 22, 0.08);
+    border: 1px solid rgba(249, 115, 22, 0.24);
+    border-radius: 0.65rem;
+    padding: 0.55rem 0.85rem;
+    color: var(--text);
+    text-align: center;
+    overflow-x: auto;
+    overflow-y: hidden;
+    max-width: 100%;
+    font-size: 0.96rem;
+}
+
+.math-block.math-inline-block { font-size: 0.9rem; }
+.katex-display { overflow-x: auto; overflow-y: hidden; padding: 0.25rem 0; margin: 0.35rem 0; max-width: 100%; }
+
+.chart-box { width: 100%; min-height: 400px; position: relative; }
+
+.loading-pill {
+    position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%);
+    z-index: 1070; display: inline-flex; align-items: center; gap: 0.65rem;
+    padding: 0.6rem 1.15rem; border-radius: 999px;
+    background: rgba(15, 23, 42, 0.95);
+    border: 1px solid rgba(249, 115, 22, 0.45);
+    color: var(--text); font-size: 0.88rem; font-weight: 600;
+    box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.75);
+}
+
+.loading-pill[hidden] { display: none !important; }
+.symbol-exact { text-transform: none !important; font-variant: normal; }
+
+@media (max-width: 767.98px) {
+    .glass-card { padding: 1.05rem; }
+    .chart-container, .chart-box { min-height: 340px; }
+    .scroll-indicators { right: 0.75rem; bottom: 0.75rem; }
+    .kpi-value { font-size: 1.35rem; }
+}

@@ -1,0 +1,39 @@
+<!-- MÓDULO 6: SÍNTESE ANALÍTICA INTEGRADA E RIGOR ESPORTIVO -->
+<section class="glass-card mb-4 fade-in" aria-labelledby="synthesis-title">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-3 gap-2">
+        <div>
+            <h2 class="h5 mb-1" id="synthesis-title">Síntese Analítica Integrada ({{ bundle.synthesis.teams_label }})</h2>
+            <p class="text-secondary small mb-0">Respostas dinâmicas às 10 questões comparativas com evidências numéricas recalculadas para o grupo selecionado.</p>
+        </div>
+        <span class="badge badge-accent">{{ bundle.synthesis.n_teams }} equipe(s)</span>
+    </div>
+
+    <div class="row g-3">
+        {% for item in bundle.synthesis.questions %}
+        <div class="col-md-6">
+            <div class="p-3 rounded-3 h-100" style="background: rgba(255,255,255,0.02); border: 1px solid var(--border);">
+                <div class="small fw-bold text-accent mb-1">{{ item.q }}</div>
+                <p class="small text-secondary mb-0">{{ item.a }}</p>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+
+<section class="glass-card fade-in" aria-labelledby="rigor-title">
+    <h2 class="h5 mb-2" id="rigor-title">Limites de Interpretação no Contexto Esportivo (Basquete)</h2>
+    <div class="row g-3 small text-secondary">
+        <div class="col-md-6">
+            <ul class="mb-0 ps-3">
+                <li class="mb-1"><strong>Produção vs. Eficiência:</strong> maior média de <code>PTS</code> mede volume de pontos, não eficiência ofensiva por posse ou aproveitamento (<code>FG_PCT</code>/<code>TS%</code>).</li>
+                <li class="mb-1"><strong>Bloqueios vs. Defesa:</strong> mais <code>BLK</code> ou <code>STL</code> indicam maior frequência desses eventos, mas não provam superioridade defensiva global sem considerar ritmo e rating defensivo.</li>
+            </ul>
+        </div>
+        <div class="col-md-6">
+            <ul class="mb-0 ps-3">
+                <li class="mb-1"><strong>Regularidade vs. Qualidade:</strong> menor <code>CV</code> ou menor <code>IQR</code> medem estabilidade estatística, não qualidade competitiva nem vitória (<code>WL</code>).</li>
+                <li><strong>Assimetria &amp; Outliers:</strong> assimetria elevada ou outliers nas 7 métricas não significam pior equipe nem erro automático no dataset.</li>
+            </ul>
+        </div>
+    </div>
+</section>

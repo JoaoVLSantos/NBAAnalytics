@@ -1,0 +1,176 @@
+{# Tabelas reutilizáveis de comparação de K=2..4, sensibilidade DBSCAN, covariâncias GMM e Spectral #}
+{% if k_comparison %}
+<section class="glass-card mb-4 fade-in" id="p2-k-comparison-section">
+    <h2 class="h4 mb-1">Avaliação Comparativa K = 2, 3 e 4 ({{ k_comparison.algorithm_used }})</h2>
+    <p class="text-secondary small mb-2">{{ k_comparison.justification }}</p>
+    {% if k_comparison.note %}
+    <p class="small text-warning mb-2">{{ k_comparison.note }}</p>
+    {% endif %}
+    <div class="table-responsive">
+        <table class="table table-glass table-sm align-middle mb-0" id="k-comparison-table">
+            <thead>
+                <tr>
+                    <th>Configuração</th>
+                    <th class="text-end">Clusters</th>
+                    <th class="text-end">Silhouette (↑)</th>
+                    <th class="text-end">Davies-Bouldin (↓)</th>
+                    <th class="text-end">Calinski-Harabasz (↑)</th>
+                    {% if k_comparison.algorithm_key == 'kmeans' %}
+                    <th class="text-end">Inércia (WCSS)</th>
+                    {% elif k_comparison.algorithm_key == 'gmm' %}
+                    <th class="text-end">BIC (↓)</th>
+                    <th class="text-end">AIC (↓)</th>
+                    <th class="text-end">Parâm. (p)</th>
+                    {% endif %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in k_comparison.rows %}
+                <tr {% if row.k == k_comparison.best_k %}class="fw-bold"{% endif %}>
+                    <td>
+                        K = {{ row.k }}
+                        {% if row.k == k_comparison.best_k %}
+                        <span class="badge badge-accent ms-1">Maior Silhouette</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end font-monospace">{{ row.n_clusters_found }}</td>
+                    <td class="text-end font-monospace">{{ (row.silhouette | num(4)) if row.silhouette is not none else 'Indefinido' }}</td>
+                    <td class="text-end font-monospace">{{ (row.davies_bouldin | num(4)) if row.davies_bouldin is not none else 'Indefinido' }}</td>
+                    <td class="text-end font-monospace">{{ (row.calinski_harabasz | num(2)) if row.calinski_harabasz is not none else 'Indefinido' }}</td>
+                    {% if k_comparison.algorithm_key == 'kmeans' %}
+                    <td class="text-end font-monospace">{{ (row.inertia | num(2)) if row.inertia is not none else '—' }}</td>
+                    {% elif k_comparison.algorithm_key == 'gmm' %}
+                    <td class="text-end font-monospace">{{ (row.bic | num(2)) if row.bic is not none else '—' }}</td>
+                    <td class="text-end font-monospace">{{ (row.aic | num(2)) if row.aic is not none else '—' }}</td>
+                    <td class="text-end font-monospace">{{ row.n_free_params if row.n_free_params is not none else '—' }}</td>
+                    {% endif %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+
+{% if dbscan_grid %}
+<section class="glass-card mb-4 fade-in" id="p2-dbscan-grid-section">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <div>
+            <h2 class="h4 mb-1">Exploração da Grade de Hiperparâmetros do DBSCAN (ε × minPts)</h2>
+            <p class="text-secondary small mb-0">
+                Evidencia simultaneamente clusters válidos, cobertura (%) e Silhouette apenas nos pontos agrupados (excluindo ruído).
+            </p>
+        </div>
+        {% if dbscan_grid.knn_quantiles %}
+        <span class="badge badge-soft font-monospace">
+            Distâncias k-NN (k={{ dbscan_grid.knn_quantiles.k }}):
+            P25={{ dbscan_grid.knn_quantiles.q25 }} · Mediana={{ dbscan_grid.knn_quantiles.median }} · P75={{ dbscan_grid.knn_quantiles.q75 }} · P90={{ dbscan_grid.knn_quantiles.q90 }}
+        </span>
+        {% endif %}
+    </div>
+    <div class="table-responsive">
+        <table class="table table-glass table-sm align-middle mb-0" id="dbscan-grid-table">
+            <thead>
+                <tr>
+                    <th class="text-end"><span class="symbol-exact">ε</span></th>
+                    <th class="text-end">minPts</th>
+                    <th class="text-end">Clusters</th>
+                    <th class="text-end">Agrupados</th>
+                    <th class="text-end">Ruído</th>
+                    <th class="text-end">Cobertura</th>
+                    <th class="text-end">Silhouette</th>
+                    <th>Universo</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in dbscan_grid.rows %}
+                <tr>
+                    <td class="text-end font-monospace">{{ row.eps | num(1) }}</td>
+                    <td class="text-end font-monospace">{{ row.min_samples }}</td>
+                    <td class="text-end font-monospace">{{ row.valid_clusters }}</td>
+                    <td class="text-end font-monospace">{{ row.grouped_count }}</td>
+                    <td class="text-end font-monospace">{{ row.noise_count }}</td>
+                    <td class="text-end font-monospace">{{ row.coverage_pct | num(1) }}%</td>
+                    <td class="text-end font-monospace">{{ (row.silhouette | num(4)) if row.silhouette is not none else 'Indefinido' }}</td>
+                    <td class="small text-secondary">{{ row.eval_note }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+
+{% if gmm_covariances %}
+<section class="glass-card mb-4 fade-in" id="p2-gmm-covariances-section">
+    <h2 class="h4 mb-1">Comparação de Estruturas de Covariância do GMM (K = {{ selected_k }})</h2>
+    <p class="text-secondary small mb-3">
+        Em amostras pequenas (como N=30 na Parte 3), <code>full</code> exige muitos parâmetros livres; compare BIC, AIC e razão p/N entre <code>full</code>, <code>tied</code>, <code>diag</code> e <code>spherical</code>.
+    </p>
+    <div class="table-responsive">
+        <table class="table table-glass table-sm align-middle mb-0" id="gmm-covariances-table">
+            <thead>
+                <tr>
+                    <th>Covariância</th>
+                    <th class="text-end">Parâm. Livres (p)</th>
+                    <th class="text-end">Razão p / N</th>
+                    <th class="text-end">BIC (↓)</th>
+                    <th class="text-end">AIC (↓)</th>
+                    <th class="text-end">Silhouette</th>
+                    <th>Diagnóstico</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in gmm_covariances.rows %}
+                <tr {% if row.covariance_type == gmm_covariances.best_bic_covariance %}class="fw-bold"{% endif %}>
+                    <td>
+                        <code>{{ row.covariance_type }}</code>
+                        {% if row.covariance_type == gmm_covariances.best_bic_covariance %}
+                        <span class="badge badge-accent ms-1">Menor BIC</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-end font-monospace">{{ row.n_free_params }}</td>
+                    <td class="text-end font-monospace">{{ row.params_per_obs | num(2) }}</td>
+                    <td class="text-end font-monospace">{{ row.bic | num(2) }}</td>
+                    <td class="text-end font-monospace">{{ row.aic | num(2) }}</td>
+                    <td class="text-end font-monospace">{{ (row.silhouette | num(4)) if row.silhouette is not none else 'Indefinido' }}</td>
+                    <td class="small">
+                        {% if row.overfit_risk %}<span class="text-warning">Sobreparametrizado (p ≥ N)</span>{% else %}<span class="text-secondary">Adequado (p &lt; N)</span>{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+
+{% if spectral_configs %}
+<section class="glass-card mb-4 fade-in" id="p2-spectral-configs-section">
+    <h2 class="h4 mb-1">Sensibilidade do Spectral Clustering (Afinidade e k-NN · K = {{ selected_k }})</h2>
+    <div class="table-responsive">
+        <table class="table table-glass table-sm align-middle mb-0">
+            <thead>
+                <tr>
+                    <th>Configuração do Grafo</th>
+                    <th class="text-end">Clusters</th>
+                    <th class="text-end">Silhouette</th>
+                    <th class="text-end">Davies-Bouldin</th>
+                    <th class="text-end">Avisos</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in spectral_configs.rows %}
+                <tr>
+                    <td>{{ row.config_label }}</td>
+                    <td class="text-end font-monospace">{{ row.n_clusters_found }}</td>
+                    <td class="text-end font-monospace">{{ (row.silhouette | num(4)) if row.silhouette is not none else 'Indefinido' }}</td>
+                    <td class="text-end font-monospace">{{ (row.davies_bouldin | num(4)) if row.davies_bouldin is not none else 'Indefinido' }}</td>
+                    <td class="text-end font-monospace">{{ row.warnings_count }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}

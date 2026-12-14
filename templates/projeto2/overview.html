@@ -7,8 +7,8 @@
     <span class="eyebrow"><i class="bi bi-diagram-3"></i> Projeto 2 · Descoberta de Padrões (Clustering)</span>
     <h1 class="page-title">Projeto 2 — Visão Geral &amp; Estrutura Modular</h1>
     <p class="page-subtitle">
-        Saindo da exploração descritiva para a descoberta de padrões estatísticos na temporada regular da NBA
-        (<code>{{ n_rows | num(0) }}</code> partidas · <code>{{ n_teams }}</code> franquias · <code>7</code>
+        Saindo da exploração descritiva para a descoberta exploratória de padrões na temporada regular da NBA
+        (<code>{{ n_rows | num(0) }}</code> observações equipe-partida · <code>{{ n_teams }}</code> franquias · <code>7</code>
         variáveis-alvo).
     </p>
 </header>
@@ -17,7 +17,7 @@
 <section class="glass-card mb-4 fade-in">
     <h2 class="h5 mb-2">Variáveis Utilizadas no Clustering (Padronizadas via StandardScaler)</h2>
     <p class="text-secondary small mb-3">
-        Todas as métricas abaixo são padronizadas (μ = 0, σ = 1) para evitar que variáveis de maior magnitude
+        Todas as métricas abaixo são padronizadas (\(\mu = 0, \sigma = 1\)) para evitar que variáveis de maior magnitude
         como <code>PTS</code> dominem a distância Euclidiana frente a <code>STL</code> ou <code>BLK</code>.
     </p>
     <div class="d-flex flex-wrap gap-2">
@@ -72,9 +72,8 @@
                 <span class="badge badge-accent mb-2">Parte 3</span>
                 <h2 class="h5 mb-2">Agrupamento de Equipes (30 Times)</h2>
                 <p class="text-secondary small">
-                    Mudança de estratégia: agregação estatística de <strong>todas as 30 franquias</strong> da NBA,
-                    aplicando os 5 algoritmos para identificar arquétipos de equipes (ofensivas, reboteiras,
-                    equilibradas).
+                    Mudança de unidade amostral: agregação pela média de <strong>todas as 30 franquias</strong> da NBA,
+                    aplicando os 5 algoritmos para explorar perfis médios de desempenho (com análise de regularidade via CV%/IQR).
                 </p>
             </div>
             <a href="{{ url_for('projeto2_parte3') }}" class="btn btn-accent btn-sm mt-3">
@@ -90,8 +89,9 @@
                 <h2 class="h5 mb-2">Comparação dos 5 Algoritmos</h2>
                 <p class="text-secondary small">
                     Painel dedicado comparando <strong>K-Means, Hierárquico, DBSCAN, GMM e Spectral</strong>
-                    tanto no nível de <em>partidas</em> quanto no nível de <em>equipes (30 times)</em>, com
-                    Silhouette Score, detecção de ruído e recomendação final.
+                    comparando <strong>K-Means, Hierárquico, DBSCAN, GMM e Spectral</strong>
+                    tanto em <em>observações equipe-partida</em> quanto no nível agregado de <em>equipes (30 times)</em>,
+                    confrontando cobertura (%), Silhouette, Davies-Bouldin, Calinski-Harabasz e concordância ARI.
                 </p>
             </div>
             <a href="{{ url_for('projeto2_comparacao') }}" class="btn btn-sm badge-soft py-2 mt-3">

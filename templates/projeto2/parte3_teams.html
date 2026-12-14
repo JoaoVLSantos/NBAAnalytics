@@ -7,8 +7,9 @@
     <span class="eyebrow"><i class="bi bi-3-circle"></i> Projeto 2 · Parte 3</span>
     <h1 class="page-title">Parte 3 — Agrupamento de Equipes (Todos os 30 Times)</h1>
     <p class="page-subtitle">
-        Mudança de estratégia: agregação estatística média de <strong>todas as 30 franquias da NBA</strong>
-        nas 7 métricas para identificar arquétipos de equipes (ofensivas, reboteiras, equilibradas e atípicas).
+        Mudança de unidade amostral: agregação prévia da média nas 7 variáveis para cada uma das
+        <strong>30 franquias da NBA</strong> ({{ prepared.n_games_min }} a {{ prepared.n_games_max }} jogos/time),
+        seguida de padronização Z-Score.
     </p>
 </header>
 
@@ -64,20 +65,43 @@
             </div>
 
             <div class="col-6 col-md-2">
-                <label class="form-label" for="p3-eps">DBSCAN ε</label>
+                <label class="form-label" for="p3-smode">Projeção Scatter</label>
+                <select class="form-select" id="p3-smode" name="scatter_mode">
+                    <option value="vars" {% if scatter_mode == 'vars' %}selected{% endif %}>Eixos X × Y</option>
+                    <option value="pca" {% if scatter_mode == 'pca' %}selected{% endif %}>PCA 2D (Visual)</option>
+                </select>
+            </div>
+
+            <div class="col-6 col-md-2">
+                <label class="form-label" for="p3-cov">Covariância GMM</label>
+                <select class="form-select" id="p3-cov" name="covariance_type">
+                    {% for opt in covariance_options %}
+                    <option value="{{ opt }}" {% if opt == selected_covariance %}selected{% endif %}>{{ opt }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-6 col-md-2">
+                <label class="form-label" for="p3-eps">DBSCAN <span class="symbol-exact">ε</span></label>
                 <input type="number" step="0.1" min="0.3" max="6.0" class="form-control"
                        id="p3-eps" name="eps" value="{{ selected_eps }}">
             </div>
 
             <div class="col-6 col-md-2">
                 <label class="form-label" for="p3-min">DBSCAN minPts</label>
-                <input type="number" step="1" min="2" max="15" class="form-control"
+                <input type="number" step="1" min="2" max="20" class="form-control"
                        id="p3-min" name="min_samples" value="{{ selected_min_samples }}">
             </div>
 
-            <div class="col-12 col-md-8 d-grid">
+            <div class="col-6 col-md-2">
+                <label class="form-label" for="p3-nn">Spectral k-NN</label>
+                <input type="number" step="1" min="2" max="29" class="form-control"
+                       id="p3-nn" name="n_neighbors" value="{{ selected_n_neighbors }}">
+            </div>
+
+            <div class="col-12 col-md-2 d-grid">
                 <button type="submit" class="btn btn-accent py-2">
-                    <i class="bi bi-globe2 me-1"></i>Agrupar Todas as 30 Franquias
+                    <i class="bi bi-globe2 me-1"></i>Executar
                 </button>
             </div>
         </div>
@@ -86,11 +110,14 @@
 
 {% include "components/_clustering_kpis.html" %}
 {% include "components/_clustering_profiles.html" %}
+{% include "components/_clustering_analysis_tables.html" %}
 {% include "components/_clustering_charts.html" %}
+{% include "components/_clustering_k_table.html" %}
+{% include "components/_clustering_scientific_details.html" %}
+{% include "components/_clustering_conclusions.html" %}
 {% include "components/_clustering_questions.html" %}
 {% endblock %}
 
 {% block scripts %}
 {% include "components/_clustering_chart_scripts.html" %}
 {% endblock %}
-

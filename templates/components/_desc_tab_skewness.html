@@ -1,0 +1,79 @@
+<!-- MÓDULO 3: ASSIMETRIA (FISHER-PEARSON G1), HISTOGRAMA + KDE E QUADRO COMPARATIVO -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-7">
+        <section class="glass-card h-100 fade-in">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h2 class="h5 mb-0">Histograma em Densidade &amp; Curva KDE · {{ selected_variable }}</h2>
+                <span class="badge badge-accent">G₁ = {{ stats.skewness | num(3) }}</span>
+            </div>
+            {% if bundle.charts.kde_hist %}
+            <div id="desc-kde-chart" class="chart-container" role="img" aria-label="Histograma e curva KDE de {{ selected_variable }}">
+                <div class="chart-loading"><div class="spinner-border text-accent" role="status"></div></div>
+            </div>
+            <p class="small text-secondary mt-2 mb-0">
+                {% if bundle.kde_info.applicable %}
+                KDE Gaussiana (<code>scipy.stats.gaussian_kde</code>, largura de banda Scott = <code>{{ bundle.kde_info.bw_value }}</code>, fator = <code>{{ bundle.kde_info.bw_factor }}</code>).
+                Nota: suaviza contagens discretas — não interprete picos da KDE como moda empírica ou caudas negativas como contagens possíveis.
+                {% else %}
+                KDE indisponível: {{ bundle.kde_info.reason }}
+                {% endif %}
+            </p>
+            {% else %}
+            <div class="empty-state"><i class="bi bi-inbox"></i><p>Sem dados suficientes para histograma/KDE.</p></div>
+            {% endif %}
+        </section>
+    </div>
+
+    <div class="col-lg-5">
+        <section class="glass-card h-100 fade-in">
+            <h2 class="h5 mb-3">Diagnóstico e Interpretação · {{ selected_variable }}</h2>
+            <div class="insight-grid mb-3">
+                <div class="insight"><span class="insight-label">Direção Numérica</span><span class="insight-value small">{{ bundle.skew_analysis.classification.direction }}</span></div>
+                <div class="insight"><span class="insight-label">Intensidade (Bulmer)</span><span class="insight-value small">{{ bundle.skew_analysis.classification.intensity }}</span></div>
+            </div>
+            <div class="p-2 rounded-2 mb-2 small" style="background: rgba(255,255,255,0.02); border: 1px solid var(--border);">
+                <strong class="text-accent">Fórmula &amp; Critério Heurístico:</strong>
+                <div class="math-block my-1">\[G_1 = \frac{\sqrt{n(n - 1)}}{n - 2} \cdot \frac{m_3}{m_2^{3/2}}\]</div>
+                (Bulmer, 1979: \(|G_1| \lt 0{,}5\) aprox. simétrica; \(0{,}5\text{–}1{,}0\) moderada; \(|G_1| \ge 1{,}0\) forte).
+            </div>
+            <div class="small text-secondary mb-2"><strong class="text-accent">Confronto Visual Numérico:</strong> {{ bundle.skew_analysis.visual_confrontation }}</div>
+            <div class="small text-secondary mb-2"><strong class="text-accent">Média vs Mediana:</strong> {{ bundle.skew_analysis.mean_vs_median }}</div>
+            <div class="small text-secondary"><strong class="text-accent">Discussão de Transformações:</strong> {{ bundle.skew_analysis.transformations }}</div>
+        </section>
+    </div>
+</div>
+
+<section class="glass-card fade-in" aria-labelledby="skew-matrix-title">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-3 gap-2">
+        <div>
+            <h2 class="h5 mb-1" id="skew-matrix-title">Quadro Comparativo de Assimetria (G₁ · 7 Variáveis × Equipes)</h2>
+            <p class="text-secondary small mb-0">Direção pelo sinal (+/-) e intensidade por |G₁| segundo Bulmer (1979). Simetria aproximada não comprova normalidade.</p>
+        </div>
+        <span class="badge badge-soft">Grupo: {{ selected_comp_teams | join(', ') }}</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-glass table-sm align-middle mb-0" id="skewness-matrix-table">
+            <thead>
+                <tr>
+                    <th>Variável</th>
+                    {% for t in selected_comp_teams %}<th class="text-end">{{ t }} (G₁)</th>{% endfor %}
+                    <th>Mais assimétrica (|G₁|)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in bundle.matrices.skewness %}
+                <tr>
+                    <td><code>{{ row.var }}</code> <span class="small text-secondary">({{ row.unit }})</span></td>
+                    {% for c in row.cells %}
+                    <td class="text-end" title="{{ c.detail }}">
+                        <span class="fw-semibold">{{ c.value | num(3) }}</span>
+                        <span class="badge badge-soft ms-1" style="font-size: 0.7rem;">{{ c.badge }}</span>
+                    </td>
+                    {% endfor %}
+                    <td class="small">{% if row.extremes.max_teams %}{{ row.extremes.max_teams | join(', ') }} (|G₁|={{ row.extremes.max_val | num(3) }}){% else %}Indefinido{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>

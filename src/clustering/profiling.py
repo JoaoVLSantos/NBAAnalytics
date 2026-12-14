@@ -1,109 +1,142 @@
 """
 profiling.py
 ============
-Interpretação automática dos clusters, comparação K=2,3,4, comparação dos
-5 algoritmos e respostas analíticas às 6 perguntas do enunciado.
+Perfilagem estatística objetiva dos clusters, liderança independente por variável,
+indicadores B_k e M_k à origem padronizada e matriz Equipe × Cluster.
 """
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
-import pandas as pd
 
-from src.config import CLUSTER_PALETTE, NOISE_COLOR, VALID_K_VALUES
-from src.data_prep import TEAM_COL
+from src.config import CLUSTER_PALETTE, NOISE_COLOR
+from src.data_prep import DATA_DICTIONARY, TEAM_COL
 
-from .algorithms import ClusteringResult, run_clustering
+from .algorithms import ClusteringResult
+from .comparison import (
+    compare_algorithms,
+    compare_gmm_covariances,
+    compare_k_values,
+    compare_spectral_configs,
+    explore_dbscan_grid,
+)
 from .preprocessing import PreparedClusteringData
-from .registry import ALGORITHM_REGISTRY
 
-# Mapeamento de variável de destaque -> título e descrição semântica exigida no enunciado
 _TRAIT_CATALOG: dict[str, tuple[str, str]] = {
     "PTS": (
-        "Maior Pontuação (Produção Ofensiva)",
-        "Observações com maior média de pontos convertidos, refletindo alto volume ofensivo.",
+        "Maior Produção Média de Pontos (PTS)",
+        "Padrão estatístico caracterizado pela maior média de pontos entre os grupos analisados.",
     ),
     "AST": (
-        "Maior Número de Assistências (Jogo Coletivo)",
-        "Observações caracterizadas por maior distribuição de bola e participação coletiva.",
+        "Maior Média de Assistências (AST)",
+        "Padrão associado a maior volume médio de assistências e circulação coletiva observada.",
     ),
     "REB": (
-        "Maior Número de Rebotes (Domínio de Tábua)",
-        "Observações em que o desempenho nos rebotes defensivos e ofensivos se sobressai.",
+        "Maior Média de Rebotes Totais (REB)",
+        "Padrão com maior contagem média de rebotes totais (defensivos e ofensivos somados).",
     ),
     "FG3M": (
-        "Maior Produção de Cestas de 3 Pontos",
-        "Observações com elevada conversão de arremessos de longa distância (perímetro).",
+        "Maior Média de Cestas de 3 Pontos (FG3M)",
+        "Padrão com maior volume médio de arremessos convertidos de três pontos.",
     ),
     "PF": (
-        "Maior Número de Faltas Cometidas",
-        "Observações marcadas por maior intensidade física e maior número de faltas.",
+        "Maior Frequência Média de Faltas (PF)",
+        "Padrão com maior média de faltas pessoais registradas (não indica qualidade defensiva).",
     ),
     "STL": (
-        "Maior Pressão Defensiva (Roubos de Bola)",
-        "Observações com destaque na recuperação de posse e agressividade nas linhas de passe.",
+        "Maior Média de Roubos de Bola (STL)",
+        "Padrão caracterizado por maior frequência observada em roubos de bola.",
     ),
     "BLK": (
-        "Maior Proteção de Aro (Bloqueios)",
-        "Observações com forte presença defensiva próxima à cesta e alto número de tocos.",
+        "Maior Média de Bloqueios (BLK)",
+        "Padrão caracterizado por maior frequência média de bloqueios registrados.",
     ),
 }
 
 
-def _classify_cluster_trait(z_means: dict[str, float], cluster_id: int) -> tuple[str, str, str]:
-    """Atribui um rótulo semântico claro com base no maior z-score médio do cluster."""
+def _classify_cluster_trait(
+    z_vec: np.ndarray,
+    features: list[str],
+    cluster_id: int,
+    origin_bk: float,
+    max_abs_z: float,
+) -> tuple[str, str, str]:
+    """Classifica o pico relativo em Z-score usando convenção exploratória explícita."""
     if cluster_id == -1:
         return (
-            "Ruído / Perfil Atípico (DBSCAN)",
-            "Observações isoladas em regiões de baixa densidade que fogem do padrão dos agrupamentos principais.",
+            "Ruído / Fora de Estruturas Densas (-1 · DBSCAN)",
+            "Observações não incorporadas às regiões de densidade identificadas na configuração selecionada.",
             "atypical",
         )
 
-    max_var = max(z_means, key=lambda col: z_means[col])
-    max_z = z_means[max_var]
-    spread = max(abs(v) for v in z_means.values())
+    max_idx = int(np.argmax(z_vec))
+    max_var = features[max_idx]
+    max_z = float(z_vec[max_idx])
 
-    if spread < 0.35 or max_z < 0.25:
+    # Convenção exploratória: proximidade moderada sem desvios pronunciados em nenhuma das 7 dimensões
+    if origin_bk < 0.75 and max_abs_z < 0.45:
         return (
-            "Características Equilibradas",
-            "Observações com comportamento intermediário e distribuição equilibrada entre as métricas analisadas.",
+            f"Próximo ao Perfil Médio (convenção B_k = {origin_bk:.2f})",
+            f"Menores desvios em torno do centroide global (B_k={origin_bk:.2f}, M_k={max_abs_z:.2f}σ; não implica equilíbrio tático).",
             "balanced",
         )
 
     title, desc = _TRAIT_CATALOG.get(
         max_var,
-        ("Perfil Estatístico Distinto", "Combinação específica de métricas ofensivas e defensivas."),
+        ("Perfil Estatístico Distinto", "Combinação específica de médias nas 7 variáveis analisadas."),
     )
-    return title, desc, max_var.lower()
+    return title, f"{desc} Maior Z-score positivo em {max_var} ({max_z:+.2f}σ; B_k={origin_bk:.2f}).", max_var.lower()
 
 
 def profile_clusters(prepared: PreparedClusteringData, result: ClusteringResult) -> list[dict]:
-    """Constrói perfis descritivos, médias reais, z-scores e times de cada cluster."""
+    """Constrói perfis descritivos com média, mediana, dispersão interna, Z-scores, B_k e M_k."""
     df_tagged = prepared.work_df.copy()
     df_tagged["_cluster"] = result.labels
-
     features = prepared.features
     n_total = len(df_tagged) or 1
+    sample_means = prepared.X_raw.mean(axis=0)
+
     unique_ids = sorted(int(c) for c in np.unique(result.labels) if c != -1)
     if -1 in result.labels:
         unique_ids.append(-1)
 
     profiles: list[dict] = []
+    valid_bks: list[tuple[int, float]] = []
+
     for cid in unique_ids:
-        mask = df_tagged["_cluster"] == cid
-        sub_raw = df_tagged.loc[mask, features]
-        sub_scaled = prepared.X_scaled[result.labels == cid]
+        mask_arr = result.labels == cid
+        sub_raw = prepared.X_raw[mask_arr]
+        sub_scaled = prepared.X_scaled[mask_arr]
+        n_c = int(mask_arr.sum())
 
-        means = {col: round(float(sub_raw[col].mean()), 2) for col in features}
-        z_means = {col: round(float(sub_scaled[:, idx].mean()), 3) for idx, col in enumerate(features)}
+        raw_mean_vec = sub_raw.mean(axis=0)
+        raw_median_vec = np.median(sub_raw, axis=0)
+        raw_std_vec = np.std(sub_raw, axis=0, ddof=1) if n_c > 1 else np.zeros(len(features))
+        z_mean_vec = sub_scaled.mean(axis=0)
 
-        trait_title, trait_desc, badge_key = _classify_cluster_trait(z_means, cid)
+        origin_bk = float(math.sqrt(float(np.sum(z_mean_vec ** 2))))
+        max_abs_z = float(np.max(np.abs(z_mean_vec))) if len(z_mean_vec) else 0.0
+
+        means = {col: round(float(raw_mean_vec[idx]), 2) for idx, col in enumerate(features)}
+        means_exact = {col: float(raw_mean_vec[idx]) for idx, col in enumerate(features)}
+        medians = {col: round(float(raw_median_vec[idx]), 2) for idx, col in enumerate(features)}
+        stds = {col: round(float(raw_std_vec[idx]), 2) for idx, col in enumerate(features)}
+        deltas_mean = {col: round(float(raw_mean_vec[idx] - sample_means[idx]), 2) for idx, col in enumerate(features)}
+        z_means = {col: round(float(z_mean_vec[idx]), 3) for idx, col in enumerate(features)}
+
+        max_idx = int(np.argmax(z_mean_vec))
+        trait_title, trait_desc, badge_key = _classify_cluster_trait(z_mean_vec, features, cid, origin_bk, max_abs_z)
         display_name = "Ruído (-1)" if cid == -1 else f"Cluster {cid + 1}"
         color = NOISE_COLOR if cid == -1 else CLUSTER_PALETTE[cid % len(CLUSTER_PALETTE)]
 
         teams_list: list[str] = []
         if TEAM_COL in df_tagged.columns:
-            teams_list = sorted(df_tagged.loc[mask, TEAM_COL].dropna().unique().tolist())
+            teams_list = sorted(df_tagged.loc[mask_arr, TEAM_COL].dropna().unique().tolist())
+
+        if cid != -1:
+            valid_bks.append((cid, origin_bk))
 
         profiles.append({
             "cluster_id": cid,
@@ -112,209 +145,215 @@ def profile_clusters(prepared: PreparedClusteringData, result: ClusteringResult)
             "trait_desc": trait_desc,
             "badge_key": badge_key,
             "color": color,
-            "count": int(mask.sum()),
-            "pct": round(float(mask.sum()) / n_total * 100, 2),
+            "count": n_c,
+            "pct": round(float(n_c) / n_total * 100.0, 2),
             "means": means,
+            "means_exact": means_exact,
+            "medians": medians,
+            "stds": stds,
+            "deltas_mean": deltas_mean,
             "z_means": z_means,
+            "origin_distance_bk": round(origin_bk, 4),
+            "origin_distance_bk_exact": origin_bk,
+            "max_abs_z_mk": round(max_abs_z, 4),
+            "is_closest_to_origin": False,
+            "dominant_var": features[max_idx] if cid != -1 else None,
+            "dominant_z": round(float(z_mean_vec[max_idx]), 3),
             "teams": teams_list,
         })
+
+    if valid_bks:
+        closest_cid = min(valid_bks, key=lambda item: item[1])[0]
+        for prof in profiles:
+            if prof["cluster_id"] == closest_cid:
+                prof["is_closest_to_origin"] = True
 
     return profiles
 
 
-def compare_k_values(
-    prepared: PreparedClusteringData,
-    *,
-    algorithm: str = "kmeans",
-    k_values: tuple[int, ...] = VALID_K_VALUES,
-) -> dict:
-    """Avalia K = 2, 3, 4 calculando Silhouette Score e métricas auxiliares."""
-    effective_algo = "kmeans" if algorithm == "dbscan" else algorithm
-    rows: list[dict] = []
-
-    for k in k_values:
-        if k >= len(prepared.X_scaled):
-            continue
-        res = run_clustering(prepared, algorithm=effective_algo, n_clusters=k)
-        rows.append({
-            "k": k,
-            "silhouette": res.silhouette,
-            "inertia": res.extra_metrics.get("inertia_wcss"),
-            "bic": res.extra_metrics.get("bic"),
-            "n_clusters_found": res.n_clusters_found,
-        })
-
-    valid_rows = [r for r in rows if r["silhouette"] is not None]
-    best_row = max(valid_rows, key=lambda r: r["silhouette"]) if valid_rows else None
-
-    if best_row:
-        justification = (
-            f"Com base no Silhouette Score, K = {best_row['k']} apresentou a melhor separação "
-            f"entre os grupos (Silhouette = {best_row['silhouette']:.4f}). Valores mais altos (próximos de +1) "
-            f"indicam que as observações estão bem coesas dentro do próprio cluster e bem separadas dos demais."
-        )
-    else:
-        justification = "Não foi possível calcular o Silhouette Score para os valores de K testados."
-
+def compute_origin_proximity_summary(profiles: list[dict]) -> dict:
+    """Ordena clusters válidos por B_k = sqrt(sum(c_kj^2)) e expõe M_k = max |c_kj|."""
+    valid = [p for p in profiles if p["cluster_id"] != -1]
+    ordered = sorted(valid, key=lambda p: p["origin_distance_bk_exact"])
     return {
-        "algorithm_used": ALGORITHM_REGISTRY[effective_algo].short_name,
-        "rows": rows,
-        "best_k": best_row["k"] if best_row else None,
-        "best_silhouette": best_row["silhouette"] if best_row else None,
-        "justification": justification,
+        "rows": [
+            {
+                "cluster_id": p["cluster_id"],
+                "display_name": p["display_name"],
+                "color": p["color"],
+                "count": p["count"],
+                "origin_distance_bk": p["origin_distance_bk"],
+                "max_abs_z_mk": p["max_abs_z_mk"],
+                "dominant_var": p["dominant_var"],
+                "dominant_z": p["dominant_z"],
+                "is_closest": p["is_closest_to_origin"],
+            }
+            for p in ordered
+        ],
+        "closest": ordered[0] if ordered else None,
+        "farthest": ordered[-1] if ordered else None,
+        "note": (
+            "B_k = √(∑ c_kj²) mede a distância ao centroide global padronizado (0) e M_k = max_j |c_kj| revela o maior afastamento "
+            "dimensional. Proximidade relativa à média da amostra não comprova equilíbrio tático; não há remoção por testes post-hoc."
+        ),
     }
 
 
-def compare_algorithms(
-    prepared: PreparedClusteringData,
-    *,
-    n_clusters: int = 3,
-    eps: float = 1.8,
-    min_samples: int = 4,
-) -> dict:
-    """Executa e compara todos os 5 algoritmos para apoiar a tomada de decisão."""
-    rows: list[dict] = []
-    for key, spec in ALGORITHM_REGISTRY.items():
-        res = run_clustering(
-            prepared,
-            algorithm=key,
-            n_clusters=n_clusters,
-            eps=eps,
-            min_samples=min_samples,
-        )
-        # Tamanho do maior e do menor cluster válido
-        valid_counts = [int((res.labels == c).sum()) for c in np.unique(res.labels) if c != -1]
-        rows.append({
-            "key": key,
-            "name": spec.short_name,
-            "full_name": spec.name,
-            "family": spec.family,
-            "n_clusters": res.n_clusters_found,
-            "n_noise": res.n_noise,
-            "silhouette": res.silhouette,
-            "min_cluster_size": min(valid_counts) if valid_counts else 0,
-            "max_cluster_size": max(valid_counts) if valid_counts else 0,
-            "extra": res.extra_metrics,
+def compute_feature_leaders(prepared: PreparedClusteringData, result: ClusteringResult) -> dict:
+    """Identifica líderes por variável em precisão total, com magnitude de diferença e tratamento de empates."""
+    valid_ids = sorted(int(c) for c in np.unique(result.labels) if c != -1)
+    if not valid_ids:
+        return {"leaders": [], "noise_excluded": result.n_noise}
+
+    features = prepared.features
+    leaders: list[dict] = []
+    for f_idx, col in enumerate(features):
+        col_means = [
+            (
+                cid,
+                f"Cluster {cid + 1}",
+                float(prepared.X_raw[result.labels == cid, f_idx].mean()),
+                float(prepared.X_scaled[result.labels == cid, f_idx].mean()),
+            )
+            for cid in valid_ids
+        ]
+        col_means.sort(key=lambda item: item[2], reverse=True)
+        best_val = col_means[0][2]
+        best_z = col_means[0][3]
+        tied = [item for item in col_means if abs(item[2] - best_val) <= 1e-12]
+        runner = next((item for item in col_means if abs(item[2] - best_val) > 1e-12), None)
+
+        pct_gap = None
+        if runner and abs(runner[2]) > 1e-9:
+            pct_gap = round((best_val - runner[2]) / abs(runner[2]) * 100.0, 1)
+
+        meta = DATA_DICTIONARY.get(col, {})
+        leaders.append({
+            "variable": col,
+            "label": meta.get("label", col),
+            "unit": meta.get("unit", "unid."),
+            "leader_clusters": [item[0] for item in tied],
+            "leader_names": " = ".join(item[1] for item in tied),
+            "is_tie": len(tied) > 1,
+            "best_value": round(best_val, 2),
+            "best_z": round(best_z, 3),
+            "runner_up_name": runner[1] if runner else "—",
+            "runner_up_value": round(runner[2], 2) if runner else None,
+            "gap": round(best_val - runner[2], 2) if runner else None,
+            "z_gap": round(best_z - runner[3], 3) if runner else None,
+            "pct_gap": pct_gap,
         })
 
-    ranked = [r for r in rows if r["silhouette"] is not None]
-    best = max(ranked, key=lambda r: r["silhouette"]) if ranked else None
+    return {"leaders": leaders, "noise_excluded": result.n_noise}
 
-    if best:
-        summary = (
-            f"Entre os 5 algoritmos avaliados sobre este recorte, o {best['full_name']} obteve o maior "
-            f"Silhouette Score ({best['silhouette']:.4f}), formando {best['n_clusters']} grupos consistentes. "
-            f"Já o DBSCAN é valioso de forma complementar para isolar partidas/franquias atípicas como ruído "
-            f"({rows[2]['n_noise']} observação(ões) isolada(s))."
-        )
-    else:
-        summary = (
-            "Ajuste os hiperparâmetros (como o ε do DBSCAN) para garantir ao menos 2 grupos válidos "
-            "na comparação completa."
-        )
 
-    return {"rows": rows, "best_algorithm": best["key"] if best else None, "summary": summary}
+def compute_team_cluster_matrix(prepared: PreparedClusteringData, result: ClusteringResult) -> dict:
+    """Constrói matriz Equipe × Cluster com contagens exatas n_{t,k} e proporções p_{t,k}."""
+    df_w = prepared.work_df
+    if TEAM_COL not in df_w.columns:
+        return {"columns": [], "rows": [], "totals": {}, "has_noise": False, "scope": prepared.scope}
+
+    cluster_ids = sorted(int(c) for c in np.unique(result.labels) if c != -1)
+    has_noise = -1 in result.labels
+    all_cids = cluster_ids + ([-1] if has_noise else [])
+    columns = [
+        {
+            "cluster_id": cid,
+            "name": "Ruído (-1)" if cid == -1 else f"Cluster {cid + 1}",
+            "color": NOISE_COLOR if cid == -1 else CLUSTER_PALETTE[cid % len(CLUSTER_PALETTE)],
+        }
+        for cid in all_cids
+    ]
+
+    teams = sorted(df_w[TEAM_COL].dropna().unique().tolist())
+    rows: list[dict] = []
+    totals_by_cid = {cid: 0 for cid in all_cids}
+    total_obs = 0
+
+    for team in teams:
+        t_mask = (df_w[TEAM_COL] == team).to_numpy()
+        t_labels = result.labels[t_mask]
+        n_t = int(len(t_labels))
+        total_obs += n_t
+        counts = {cid: int((t_labels == cid).sum()) for cid in all_cids}
+        for cid in all_cids:
+            totals_by_cid[cid] += counts[cid]
+        pcts = {cid: round(100.0 * counts[cid] / n_t, 1) if n_t > 0 else 0.0 for cid in all_cids}
+        grouped_t = n_t - counts.get(-1, 0)
+        grouped_pcts = {
+            cid: round(100.0 * counts[cid] / grouped_t, 1) if (cid != -1 and grouped_t > 0) else None
+            for cid in cluster_ids
+        }
+        rows.append({
+            "team": team,
+            "total": n_t,
+            "grouped_total": grouped_t,
+            "counts": counts,
+            "pcts": pcts,
+            "grouped_pcts": grouped_pcts,
+            "n_games": int(df_w.loc[t_mask, "N_GAMES"].iloc[0]) if "N_GAMES" in df_w.columns else n_t,
+        })
+
+    totals_pcts = {
+        cid: round(100.0 * totals_by_cid[cid] / total_obs, 1) if total_obs > 0 else 0.0
+        for cid in all_cids
+    }
+    return {
+        "scope": prepared.scope,
+        "columns": columns,
+        "rows": rows,
+        "totals": {"total": total_obs, "counts": totals_by_cid, "pcts": totals_pcts},
+        "has_noise": has_noise,
+    }
 
 
 def answer_basketball_questions(
     prepared: PreparedClusteringData,
     result: ClusteringResult,
     profiles: list[dict],
-) -> list[dict[str, str]]:
-    """Responde dinamicamente às 6 perguntas norteadoras do enunciado no contexto da NBA."""
-    valid_profiles = [p for p in profiles if p["cluster_id"] != -1]
-    unit_word = "franquias" if prepared.scope == "all_teams" else "partidas"
+    leaders_summary: dict | None = None,
+    origin_summary: dict | None = None,
+    team_matrix: dict | None = None,
+    team_similarity: dict | None = None,
+    pts_ast_reb_pts: dict | None = None,
+    sil_diagnostics: dict | None = None,
+) -> list[dict[str, object]]:
+    """Wrapper retrocompatível delegando às respostas estruturadas de `questions.py`."""
+    from .interpretation import (
+        compute_pts_ast_and_reb_pts_analysis,
+        compute_silhouette_diagnostics,
+        compute_team_distribution_similarity,
+    )
+    from .questions import build_guiding_questions
 
-    # Correlação PTS x AST no recorte atual
-    df_w = prepared.work_df
-    corr_pts_ast = float(df_w["PTS"].corr(df_w["AST"])) if {"PTS", "AST"}.issubset(df_w.columns) else 0.0
+    leaders = leaders_summary or compute_feature_leaders(prepared, result)
+    origin = origin_summary or compute_origin_proximity_summary(profiles)
+    matrix = team_matrix or compute_team_cluster_matrix(prepared, result)
+    sim = team_similarity or compute_team_distribution_similarity(matrix)
+    pts_reb = pts_ast_reb_pts or compute_pts_ast_and_reb_pts_analysis(prepared.work_df, prepared, result)
+    sil_diag = sil_diagnostics or compute_silhouette_diagnostics(prepared, result)
+    return build_guiding_questions(
+        prepared,
+        result,
+        profiles,
+        leaders_summary=leaders,
+        origin_summary=origin,
+        team_matrix=matrix,
+        team_similarity=sim,
+        pts_ast_reb_pts=pts_reb,
+        sil_diagnostics=sil_diag,
+    )
 
-    best_pts = max(valid_profiles, key=lambda p: p["means"].get("PTS", 0.0)) if valid_profiles else None
-    best_reb = max(valid_profiles, key=lambda p: p["means"].get("REB", 0.0)) if valid_profiles else None
-    best_ast = max(valid_profiles, key=lambda p: p["means"].get("AST", 0.0)) if valid_profiles else None
-    balanced = next((p for p in valid_profiles if p["badge_key"] == "balanced"), None)
 
-    sil_str = f"{result.silhouette:.4f}" if result.silhouette is not None else "N/D"
-
-    def _fmt_teams(prof: dict | None) -> str:
-        if not prof or not prof["teams"]:
-            return "—"
-        return ", ".join(prof["teams"][:8]) + ("..." if len(prof["teams"]) > 8 else "")
-
-    return [
-        {
-            "question": "1. Quais equipes possuem perfis estatísticos semelhantes?",
-            "answer": (
-                f"Os {len(valid_profiles)} grupos identificados reúnem {unit_word} com assinaturas estatísticas próximas nas 7 variáveis. "
-                + (
-                    f"Por exemplo, o {best_pts['display_name']} ({best_pts['count']} {unit_word}) concentra: {_fmt_teams(best_pts)}."
-                    if best_pts
-                    else ""
-                )
-            ),
-        },
-        {
-            "question": "2. Existem grupos de equipes ofensivamente semelhantes?",
-            "answer": (
-                f"Sim. O {best_pts['display_name']} apresenta a maior média ofensiva com {best_pts['means'].get('PTS', 0):.2f} PTS "
-                f"e {best_pts['means'].get('FG3M', 0):.2f} cestas de 3 pontos por jogo, agrupando desempenhos de alto ritmo e eficiência de arremesso."
-                if best_pts
-                else "Não há clusters válidos suficientes para destacar o grupo ofensivo."
-            ),
-        },
-        {
-            "question": "3. Um time com muitos pontos também possui alto volume de assistências?",
-            "answer": (
-                f"No recorte analisado, a correlação linear de Pearson entre PTS e AST é r = {corr_pts_ast:.2f}. "
-                + (
-                    f"O grupo líder em pontuação ({best_pts['display_name']}: {best_pts['means'].get('PTS', 0):.2f} PTS) "
-                    f"registra {best_pts['means'].get('AST', 0):.2f} AST, enquanto o líder em assistências "
-                    f"({best_ast['display_name']}) registra {best_ast['means'].get('AST', 0):.2f} AST — "
-                    f"{'confirmando forte associação entre jogo coletivo e alta pontuação.' if corr_pts_ast >= 0.4 else 'mostrando que parte da pontuação também ocorre via jogadas individuais (isolation) e lances livres.'}"
-                    if best_pts and best_ast
-                    else ""
-                )
-            ),
-        },
-        {
-            "question": "4. Quais equipes se destacam em rebotes, mas não necessariamente em pontuação?",
-            "answer": (
-                (
-                    f"O {best_reb['display_name']} lidera em rebotes ({best_reb['means'].get('REB', 0):.2f} REB) "
-                    + (
-                        f"com {best_reb['means'].get('PTS', 0):.2f} PTS — distinto do líder ofensivo ({best_pts['display_name']}), "
-                        f"evidenciando equipes de garrafão/defesa física ({_fmt_teams(best_reb)})."
-                        if best_pts and best_reb["cluster_id"] != best_pts["cluster_id"]
-                        else "coincidindo com o grupo de maior pontuação neste K, pois posses extras via rebote ofensivo alimentam o ataque."
-                    )
-                )
-                if best_reb
-                else "Dados insuficientes para isolar destaque em rebotes."
-            ),
-        },
-        {
-            "question": "5. É possível identificar grupos de equipes equilibradas, ofensivas, defensivas ou com características atípicas?",
-            "answer": (
-                "Sim. "
-                + (
-                    f"O {balanced['display_name']} representa o perfil equilibrado ({balanced['count']} {unit_word}). "
-                    if balanced
-                    else "Os centroides evidenciam separação clara entre perfis ofensivos (PTS/FG3M/AST) e defensivos/físicos (REB/STL/BLK/PF). "
-                )
-                + (
-                    f"Além disso, o DBSCAN isolou {result.n_noise} observação(ões) como ruído atípico."
-                    if result.n_noise > 0
-                    else "Perfis extremos também aparecem claramente nas caudas dos BoxPlots por cluster."
-                )
-            ),
-        },
-        {
-            "question": "6. Os agrupamentos encontrados pelos algoritmos realmente fazem sentido no contexto do basquete?",
-            "answer": (
-                f"Sim. Com Silhouette Score = {sil_str}, os clusters refletem arquétipos táticos reais da NBA: "
-                f"jogos/equipes de alto pace e volume no perímetro (PTS + AST + FG3M altos), jogos físicos de garrafão "
-                f"(REB + BLK + PF altos) e atuações equilibradas de temporada regular."
-            ),
-        },
-    ]
-
+__all__ = [
+    "answer_basketball_questions",
+    "compare_algorithms",
+    "compare_gmm_covariances",
+    "compare_k_values",
+    "compare_spectral_configs",
+    "compute_feature_leaders",
+    "compute_origin_proximity_summary",
+    "compute_team_cluster_matrix",
+    "explore_dbscan_grid",
+    "profile_clusters",
+]

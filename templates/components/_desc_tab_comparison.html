@@ -1,0 +1,66 @@
+<!-- MÓDULO 2: COMPARAÇÃO ENTRE EQUIPES & PADRONIZAÇÃO Z-SCORE -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <section class="glass-card h-100 fade-in">
+            <h2 class="h5 mb-1">1. Comparação por Medida · {{ selected_variable }}</h2>
+            <p class="text-secondary small mb-2">
+                Equipes selecionadas: <strong>{{ selected_comp_teams | join(', ') }}</strong> · Modo:
+                <strong>{{ 'Padronizado Z-Score' if selected_zscore_mode else 'Original' }}</strong>.
+            </p>
+            {% if bundle.charts.bar_single %}
+            <div id="desc-bar-single" class="chart-container" style="min-height: 360px;" role="img">
+                <div class="chart-loading"><div class="spinner-border text-accent" role="status"></div></div>
+            </div>
+            {% endif %}
+        </section>
+    </div>
+
+    <div class="col-lg-6">
+        <section class="glass-card h-100 fade-in">
+            <h2 class="h5 mb-1">2. Perfis Médios nas 7 Variáveis</h2>
+            <p class="text-secondary small mb-2">
+                {% if selected_zscore_mode %}Z-Score com referência única ({{ bundle.zscore_data.ref_label }}).{% else %}Atenção: escalas heterogêneas em unidades originais (PTS vs BLK/STL).{% endif %}
+            </p>
+            {% if bundle.charts.bar_profile %}
+            <div id="desc-bar-profile" class="chart-container" style="min-height: 360px;" role="img">
+                <div class="chart-loading"><div class="spinner-border text-accent" role="status"></div></div>
+            </div>
+            {% endif %}
+        </section>
+    </div>
+</div>
+
+<section class="glass-card mb-4 fade-in" aria-labelledby="zscore-method-title">
+    <h2 class="h5 mb-2" id="zscore-method-title">Metodologia de Padronização (Z-Score) e Tabela por Equipe</h2>
+    <p class="small text-secondary mb-3">{{ bundle.zscore_data.explanation }}</p>
+    <div class="table-responsive">
+        <table class="table table-glass table-sm align-middle mb-0" id="team-comparison-table">
+            <thead>
+                <tr>
+                    <th>Variável</th>
+                    <th class="text-end">\(\mu_{\text{ref}}\)</th>
+                    <th class="text-end">\(\sigma_{\text{ref}}\)</th>
+                    {% for t in selected_comp_teams %}
+                    <th class="text-end">{{ t }} ({{ bundle.metric_labels[selected_bar_metric].symbol }})</th>
+                    <th class="text-end">{{ t }} (Z-Score)</th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for var in variables %}
+                <tr>
+                    <td><code>{{ var }}</code> <span class="small text-secondary">{{ dictionary.get(var, {}).get('unit', '') }}</span></td>
+                    <td class="text-end">{{ bundle.zscore_data.ref_params[var].mean | num }}</td>
+                    <td class="text-end">{{ bundle.zscore_data.ref_params[var].std | num }}</td>
+                    {% for t in selected_comp_teams %}
+                    <td class="text-end">{{ bundle.grid[var][t][selected_bar_metric] | num }}</td>
+                    <td class="text-end fw-semibold {% if bundle.zscore_data.z_profiles[var][t] is not none and bundle.zscore_data.z_profiles[var][t] > 0 %}text-accent{% endif %}">
+                        {{ bundle.zscore_data.z_profiles[var][t] | num(3) }}
+                    </td>
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>

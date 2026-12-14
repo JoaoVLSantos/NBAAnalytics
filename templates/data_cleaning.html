@@ -7,7 +7,7 @@
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3">
         <div>
             <span class="eyebrow"><i class="bi bi-clipboard2-check"></i> Análise Técnica · Qualidade dos Dados</span>
-            <h1 class="page-title">Qualidade &amp; Valores em Falta</h1>
+            <h1 class="page-title">Qualidade &amp; Valores Ausentes</h1>
             <p class="page-subtitle">
                 Contagem de valores ausentes por coluna, resultados numéricos dos testes formais de diagnóstico,
                 simulação de imputação e auditoria de escala do CSV bruto.
@@ -24,10 +24,10 @@
     {% set kpis = [
         ('bi-grid-3x3-gap', 'Células Analisadas', quality_kpis.total_cells | num),
         ('bi-check-circle', 'Completude Global', (quality_kpis.pct_completeness | num) ~ ' %'),
-        ('bi-exclamation-triangle', 'Valores em Falta', quality_kpis.total_missing | num),
+        ('bi-exclamation-triangle', 'Valores Ausentes', quality_kpis.total_missing | num),
         ('bi-files', 'Duplicados Removidos', quality_kpis.duplicates_removed | num),
-        ('bi-wrench-adjustable', 'Escalas Corrigidas (÷1000)', quality_kpis.total_scale_fixes | num),
-        ('bi-plus-square', 'Colunas Derivadas', quality_kpis.new_cols_created | num),
+        ('bi-wrench-adjustable', 'Escalas Corrigidas', quality_kpis.total_scale_fixes | num),
+        ('bi-calendar-check', 'Datas Inválidas', quality_kpis.n_invalid_dates | num),
     ] %}
     {% for icon, label, value in kpis %}
     <div class="col-6 col-md-4 col-xl-2">
@@ -46,11 +46,13 @@
         <div>
             <h2 class="h4 mb-1" id="missing-table-title">1. Quantidade de Campos com Valores Ausentes por Coluna</h2>
             <p class="text-secondary small mb-0">
-                Resultado de <code>missing_summary(DF)</code> sobre as 29 colunas da base tratada (<code>2 238</code> registos por coluna).
+                Resultado de <code>missing_summary(DF)</code> sobre as {{ quality_kpis.n_cols | num }} colunas da base tratada
+                (<code>{{ quality_kpis.n_rows | num }}</code> registros por coluna; janela temporal
+                {% if quality_kpis.min_date and quality_kpis.max_date %}<code class="text-nowrap">{{ quality_kpis.min_date }}</code> a <code class="text-nowrap">{{ quality_kpis.max_date }}</code>{% endif %}).
             </p>
         </div>
         <span class="badge badge-soft" style="color: #a3e635; border-color: rgba(163,230,53,.3);">
-            Total de células ausentes: {{ quality_kpis.total_missing | num }} (0,00 %)
+            Total de células ausentes: {{ quality_kpis.total_missing | num }} ({{ quality_kpis.pct_missing | num(2) }} %)
         </span>
     </div>
     <div class="table-responsive">
@@ -134,6 +136,26 @@
         </div>
     </form>
 
+    <!-- Banner Explícito: Base Real vs. Simulação Didática -->
+    <div class="p-3 rounded-3 mb-4"
+         style="background: {% if sim_meta.is_simulation %}rgba(249, 115, 22, 0.10){% else %}rgba(56, 189, 248, 0.08){% endif %};
+                border: 1px solid {% if sim_meta.is_simulation %}rgba(249, 115, 22, 0.35){% else %}rgba(56, 189, 248, 0.30){% endif %};">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-1">
+            <span class="fw-bold small {% if sim_meta.is_simulation %}text-accent{% endif %}">
+                <i class="bi {% if sim_meta.is_simulation %}bi-flask{% else %}bi-database-check{% endif %} me-1"></i>
+                {{ sim_meta.label }}
+            </span>
+            <div class="d-flex flex-wrap gap-2 small">
+                <span class="badge badge-soft">Ausências observadas nas alvo: {{ sim_meta.observed_missing_total | num }} ({{ sim_meta.observed_rate_pct | num(2) }} %)</span>
+                {% if sim_meta.is_simulation %}
+                <span class="badge badge-soft">Taxa planejada: {{ sim_meta.planned_rate_pct | num(2) }} % · Seed: {{ sim_meta.seed }}</span>
+                {% endif %}
+            </div>
+        </div>
+        <p class="small text-secondary mb-1"><strong>Processo:</strong> {{ sim_meta.process }} · <strong>Variáveis afetadas:</strong> <code>{{ sim_meta.affected_vars }}</code></p>
+        <p class="small text-secondary mb-0"><strong>Escopo e limitações:</strong> {{ sim_meta.limitations }}</p>
+    </div>
+
     <!-- Tabela/Cartões de Resultados Numéricos dos 4 Testes -->
     <div class="row g-3">
         {% for t in tests_guide %}
@@ -148,32 +170,96 @@
                             <i class="bi bi-info-circle me-1"></i>Ver base teórica deste teste →
                         </a>
                     </div>
+                    {% if res.applicable and res.p_value is not none %}
                     <span class="badge text-nowrap {% if res.p_value < 0.05 %}badge-accent{% else %}badge-soft{% endif %}">
                         p-valor = {{ res.p_value | num(4) }}
                     </span>
+                    {% else %}
+                    <span class="badge badge-soft text-nowrap">Não aplicável</span>
+                    {% endif %}
                 </div>
 
-                <div class="insight-grid">
+                <div class="insight-grid mb-2">
                     <div class="insight">
                         <span class="insight-label">Estatística do Teste</span>
-                        <span class="insight-value"><code>{{ res.statistic | num(3) }}</code></span>
+                        <span class="insight-value">
+                            {% if res.applicable and res.statistic is not none %}
+                            <code>{{ res.statistic | num(3) }}</code>
+                            {% else %}
+                            <span class="text-secondary small">Não aplicável</span>
+                            {% endif %}
+                        </span>
                     </div>
                     <div class="insight">
                         <span class="insight-label">Decisão Estatística</span>
                         <span class="insight-value small">{{ res.decision }}</span>
                     </div>
                 </div>
+
+                {% if res.applicable %}
+                <div class="pt-2 border-top small text-secondary" style="border-color: var(--border) !important;">
+                    {% if t.id == 'little' %}
+                        gl = <code>{{ res.df | num }}</code> · padrões = <code>{{ res.n_patterns | num }}</code>
+                        · EM iter = <code>{{ res.n_iter }}</code>
+                        {% if res.regularized %}<span class="badge badge-soft ms-1">Σ regularizada</span>{% endif %}
+                    {% elif t.id == 'jamshidian' %}
+                        Padrões (k) = <code>{{ res.n_groups | num }}</code> (n = {{ res.n_used | num }})
+                        {% if res.hawkins_p_value is not none %}· Hawkins p = <code>{{ res.hawkins_p_value | num(4) }}</code>{% endif %}
+                    {% elif t.id == 'listing_schlittgen' and res.details %}
+                        <details>
+                            <summary class="text-accent" style="cursor: pointer;">Ver tabela completa por variável auxiliar ({{ res.details | length }} variáveis)</summary>
+                            <div class="table-responsive mt-2">
+                                <table class="table table-glass table-sm small mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th>Auxiliar</th>
+                                            <th class="text-end">Welch t</th>
+                                            <th class="text-end">p bruto</th>
+                                            <th class="text-end">p Bonf.</th>
+                                            <th class="text-end">MW U (p)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for d in res.details %}
+                                        <tr>
+                                            <td><code>{{ d.aux_col }}</code></td>
+                                            <td class="text-end">{{ d.t_stat | num(2) }}</td>
+                                            <td class="text-end">{{ d.p_raw | num(4) }}</td>
+                                            <td class="text-end">{{ d.p_adj | num(4) }}</td>
+                                            <td class="text-end">{{ d.mw_p | num(4) }}</td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </details>
+                    {% elif t.id == 'fairclough' %}
+                        Razão de Verossimilhança global G² · gl = <code>{{ res.df | num }}</code> · preditores = <code>{{ res.n_predictors | num }}</code>
+                        {% if res.warnings %}<div class="text-warning mt-1">{{ res.warnings | join(' | ') }}</div>{% endif %}
+                    {% endif %}
+                </div>
+                {% endif %}
             </div>
         </div>
         {% endfor %}
     </div>
+
+    {% if caveats %}
+    <div class="mt-4 p-3 rounded-3 small text-secondary" style="background: rgba(255,255,255,0.02); border: 1px solid var(--border);">
+        <strong class="text-accent"><i class="bi bi-info-square me-1"></i>Limites Inferenciais:</strong>
+        {{ caveats | join(' ') }}
+    </div>
+    {% endif %}
 </section>
 
 <!-- ================= 3. SIMULADOR DE IMPUTAÇÃO ================= -->
 <section class="glass-card mb-5 fade-in" id="impute-section" aria-labelledby="impute-title">
     <h2 class="h5 mb-1" id="impute-title">3. Impacto da Imputação nas Medidas Descritivas (<code>impute()</code>)</h2>
     <p class="text-secondary small mb-3">
-        Comparação de <strong>{{ selected_variable }}</strong> antes e depois da imputação por <code>{{ selected_strategy }}</code> no cenário selecionado acima.
+        Comparação de <strong>{{ selected_variable }}</strong> antes e depois da imputação por <code>{{ selected_strategy }}</code> no cenário selecionado acima
+        {% if not sim_meta.is_simulation and stats_before.n_missing == 0 %}
+        (na base real completa, nenhum valor é alterado porque <code>n_missing = 0</code>; selecione MCAR ou MAR para observar o efeito da imputação).
+        {% endif %}
     </p>
     <div class="table-responsive">
         <table class="table table-glass align-middle mb-0">
@@ -216,52 +302,74 @@
 </section>
 
 <!-- ================= 4. AUDITORIA DE LIMPEZA + GRÁFICO ================= -->
-<div class="row g-4">
+<div class="row g-4 mb-5">
     <div class="col-lg-6">
         <section class="glass-card h-100 fade-in" aria-labelledby="scale-title">
-            <h2 class="h5 mb-1" id="scale-title">4. Auditoria de Escala no CSV Bruto</h2>
+            <h2 class="h5 mb-1" id="scale-title">4. Auditoria de Escala de Proporções no CSV Bruto</h2>
             <p class="text-secondary small mb-3">
-                Valores com 3 casas decimais exportados como inteiros (<code>&gt; 1.0</code>) e normalizados por <code>÷ 1000</code> em <code>clean_data()</code>.
+                Valores fora de <code>[0, 1]</code> validados contra a razão exata <code>numerador / denominador</code> em <code>clean_data()</code>
+                (normalização por <code>÷ 1 000</code> ou <code>÷ 100</code> quando validada pela razão).
             </p>
             <div class="table-responsive">
-                <table class="table table-glass align-middle mb-0" id="scale-fixes-table">
+                <table class="table table-glass align-middle mb-3" id="scale-fixes-table">
                     <thead>
                         <tr>
                             <th>Coluna</th>
-                            <th>Descrição</th>
-                            <th class="text-end">Intactos (0–1)</th>
-                            <th class="text-end">Corrigidos</th>
+                            <th class="text-end">Preservados</th>
+                            <th class="text-end">÷ 1 000</th>
+                            <th class="text-end">÷ 100</th>
+                            <th class="text-end">Inválidos</th>
                             <th class="text-end">% Corrigida</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for item in scale_fixes %}
                         <tr>
-                            <td><code>{{ item.column }}</code></td>
-                            <td>{{ item.label }}</td>
+                            <td>
+                                <code>{{ item.column }}</code>
+                                <div class="small text-secondary">{{ item.formula }}</div>
+                            </td>
                             <td class="text-end">{{ item.valid_original | num }}</td>
-                            <td class="text-end"><span class="badge badge-accent">{{ item.fixed_count | num }}</span></td>
+                            <td class="text-end"><span class="badge badge-accent">{{ item.corrected_1000 | num }}</span></td>
+                            <td class="text-end">{{ item.corrected_100 | num }}</td>
+                            <td class="text-end">{{ item.unrecoverable | num }}</td>
                             <td class="text-end">{{ item.pct_fixed | num(1) }} %</td>
                         </tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
+
+            <div class="small">
+                <strong class="text-accent">Exemplos reais de conversão (Antes → Depois):</strong>
+                <ul class="text-secondary mt-1 mb-0 ps-3">
+                    {% for item in scale_fixes %}
+                        {% for ex in item.examples[:2] %}
+                        <li>
+                            <code>{{ item.column }}</code>: bruto <code>{{ ex.before }}</code> → tratado <code>{{ ex.after }}</code>
+                            ({{ ex.rule }}; esperado = {{ ex.expected }} via {{ item.formula }})
+                        </li>
+                        {% endfor %}
+                    {% endfor %}
+                </ul>
+            </div>
         </section>
     </div>
 
     <div class="col-lg-6">
         <section class="glass-card h-100 fade-in" aria-labelledby="quality-chart-title">
-            <h2 class="h5 mb-2" id="quality-chart-title">Proporção de Registos Corrigidos por Coluna</h2>
+            <h2 class="h5 mb-2" id="quality-chart-title">Proporção de Registros Corrigidos por Coluna</h2>
             {% if graph_json %}
             <div id="quality-chart" class="chart-container" style="min-height: 320px;" role="img"
-                 aria-label="Gráfico de registos intactos versus corrigidos">
+                 aria-label="Gráfico de registros intactos versus corrigidos">
                 <div class="chart-loading"><div class="spinner-border text-accent" role="status"></div></div>
             </div>
             {% endif %}
         </section>
     </div>
 </div>
+
+{% include "components/_quality_domain_audit.html" %}
 {% endblock %}
 
 {% block scripts %}

@@ -1,0 +1,34 @@
+{# Conclusão científica estruturada por algoritmo e parte #}
+{% if structured_conclusion %}
+<section class="glass-card mb-4 fade-in" id="p2-conclusao-estruturada"
+         style="border-color: {{ 'rgba(249, 115, 22, 0.35)' if structured_conclusion.is_valid else 'rgba(245, 158, 11, 0.45)' }};">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <h2 class="h4 mb-0">Conclusão Científica da Execução</h2>
+        <span class="badge {{ 'badge-accent' if structured_conclusion.is_valid else 'badge-soft' }}">
+            {{ 'Partição Válida para Análise' if structured_conclusion.is_valid else 'Partição Degenerada / Insuficiente' }}
+        </span>
+    </div>
+    <div class="row g-3 small">
+        <div class="col-12 col-lg-6">
+            <div class="p-3 rounded-3 h-100" style="background: rgba(15, 23, 42, 0.45); border: 1px solid var(--border);">
+                <p class="mb-2"><strong class="text-accent">Configuração analisada:</strong> {{ structured_conclusion.configuracao }}</p>
+                <p class="mb-2"><strong class="text-accent">Resultados quantitativos:</strong> {{ structured_conclusion.resultados }}</p>
+                <p class="mb-0"><strong class="text-accent">Caracterização:</strong> {{ structured_conclusion.caracterizacao }}</p>
+            </div>
+        </div>
+        <div class="col-12 col-lg-6">
+            <div class="p-3 rounded-3 h-100" style="background: rgba(15, 23, 42, 0.45); border: 1px solid var(--border);">
+                <p class="mb-2"><strong class="text-light">Interpretação:</strong> {{ structured_conclusion.interpretacao }}</p>
+                <div>
+                    <strong class="text-warning">Limitações explícitas:</strong>
+                    <ul class="mb-0 ps-3 text-secondary">
+                        {% for lim in structured_conclusion.limitacoes %}
+                        <li>{{ lim }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endif %}

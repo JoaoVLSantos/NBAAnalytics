@@ -1,0 +1,124 @@
+{# Aprofundamentos científicos: Silhouette por cluster, Ruído, GMM Entropia, Correlações, Projeto 1 e Temporal #}
+<section class="glass-card mb-4 fade-in" id="p2-aprofundamentos">
+    <h2 class="h4 mb-1">Diagnósticos Estatísticos Complementares &amp; Integração com Projeto 1</h2>
+    <p class="text-secondary small mb-3">
+        Evidências detalhadas sobre sobreposição interna, correlações descritivas, entropia GMM, dispersão do Projeto 1 e rastreio temporal.
+    </p>
+
+    <details open class="mb-3">
+        <summary class="small fw-semibold text-accent" style="cursor: pointer;">
+            1. Silhouette por Cluster e Distribuição por Observação (universo: {{ result.eval_universe }})
+        </summary>
+        <div class="mt-2 small text-secondary">
+            <p class="mb-2">{{ sil_diagnostics.note }}</p>
+            {% if sil_diagnostics.available %}
+            <div class="table-responsive">
+                <table class="table table-glass table-sm align-middle mb-0" id="silhouette-per-cluster-table">
+                    <thead>
+                        <tr>
+                            <th>Cluster</th>
+                            <th class="text-end">N avaliado</th>
+                            <th class="text-end">Silhouette Médio</th>
+                            <th class="text-end">Mediana</th>
+                            <th class="text-end">Mín / Máx</th>
+                            <th class="text-end">Obs. <span class="symbol-exact">sᵢ</span> &lt; 0</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in sil_diagnostics.per_cluster %}
+                        <tr>
+                            <td class="fw-semibold" style="color: {{ row.color }};">{{ row.display_name }}</td>
+                            <td class="text-end font-monospace">{{ row.n_eval }}</td>
+                            <td class="text-end font-monospace">{{ row.mean_sil | num(4) }}</td>
+                            <td class="text-end font-monospace">{{ row.median_sil | num(4) }}</td>
+                            <td class="text-end font-monospace">{{ row.min_sil | num(4) }} / {{ row.max_sil | num(4) }}</td>
+                            <td class="text-end font-monospace">{{ row.neg_count }} ({{ row.neg_pct | num(1) }}%)</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+        </div>
+    </details>
+
+    {% if noise_summary %}
+    <details class="mb-3 pt-2 border-top" style="border-color: var(--border) !important;">
+        <summary class="small fw-semibold text-accent" style="cursor: pointer;">
+            2. Caracterização Separada das Observações em Ruído (-1 · DBSCAN: {{ noise_summary.count }} registro(s))
+        </summary>
+        <div class="mt-2 small text-secondary">
+            <p class="mb-2">{{ noise_summary.statement }}</p>
+            <p class="mb-1"><strong>Equipes presentes (-1):</strong> {{ noise_summary.teams | join(', ') if noise_summary.teams else '—' }}</p>
+            <p class="mb-0 font-monospace">Médias (-1): {{ noise_summary.means }}</p>
+        </div>
+    </details>
+    {% endif %}
+
+    {% if gmm_uncertainty %}
+    <details class="mb-3 pt-2 border-top" style="border-color: var(--border) !important;">
+        <summary class="small fw-semibold text-accent" style="cursor: pointer;">
+            3. Incerteza Probabilística e Entropia Posterior do GMM (\(H_i = -\sum_{k=1}^K p_{ik}\ln p_{ik}\))
+        </summary>
+        <div class="mt-2 small text-secondary">
+            <p class="mb-1">{{ gmm_uncertainty.note }}</p>
+            <p class="mb-0 font-monospace">
+                Entropia média H = {{ gmm_uncertainty.mean_entropy | num(4) }} ·
+                Prob. máxima média = {{ gmm_uncertainty.mean_max_posterior | num(4) }} ·
+                Pesos médios posteriores = {{ gmm_uncertainty.component_mean_probs }}
+            </p>
+        </div>
+    </details>
+    {% endif %}
+
+    <details class="mb-3 pt-2 border-top" style="border-color: var(--border) !important;">
+        <summary class="small fw-semibold text-accent" style="cursor: pointer;">
+            4. Associação PTS × AST (Pearson / Spearman) e Quadrantes REB × PTS
+        </summary>
+        <div class="mt-2 small text-secondary">
+            <p class="mb-2">{{ pts_ast_reb_pts.caveat }}</p>
+            <p class="mb-2 font-monospace">
+                Recorte ({{ pts_ast_reb_pts.level_label }}, N={{ pts_ast_reb_pts.n_obs }}):
+                Pearson r = {{ pts_ast_reb_pts.pearson_scope if pts_ast_reb_pts.pearson_scope is not none else 'Indefinido' }} ·
+                Spearman rho = {{ pts_ast_reb_pts.spearman_scope if pts_ast_reb_pts.spearman_scope is not none else 'Indefinido' }} |
+                Liga completa (N jogos): r = {{ pts_ast_reb_pts.pearson_league_games }} ·
+                Quadrante REB≥{{ pts_ast_reb_pts.reb_ref_mean }} &amp; PTS&lt;{{ pts_ast_reb_pts.pts_ref_mean }}: {{ pts_ast_reb_pts.quadrants.reb_high_pts_low }} obs.
+            </p>
+            <div class="row g-3 mt-1">
+                <div class="col-12 col-lg-6"><div id="chart-p2-pts-ast-corr" class="chart-box"></div></div>
+                <div class="col-12 col-lg-6"><div id="chart-p2-reb-pts-quad" class="chart-box"></div></div>
+            </div>
+        </div>
+    </details>
+
+    <details class="pt-2 border-top" style="border-color: var(--border) !important;">
+        <summary class="small fw-semibold text-accent" style="cursor: pointer;">
+            5. Integração Projeto 1 (Regularidade CV% / IQR &amp; Outliers) e Metodologia Temporal
+        </summary>
+        <div class="mt-2 small text-secondary">
+            <p class="mb-2">{{ p1_integration.method_note }}</p>
+            {% if p1_integration.regularity_contrasts %}
+            <div class="mb-2">
+                <strong>Contraste de regularidade no mesmo cluster (médias próximas, dispersão distinta em PTS):</strong>
+                <ul class="mb-0 ps-3">
+                    {% for rc in p1_integration.regularity_contrasts %}
+                    <li>{{ rc.cluster_name }}: {{ rc.low_cv_team }} (CV={{ rc.low_cv_pct | num(2) }}%, IQR={{ rc.low_iqr | num(2) }}) vs. {{ rc.high_cv_team }} (CV={{ rc.high_cv_pct | num(2) }}%, IQR={{ rc.high_iqr | num(2) }}).</li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+            {% if p1_integration.outlier_relation.available %}
+            <p class="mb-2">
+                <strong>Outliers Projeto 1 vs. Ruído DBSCAN:</strong>
+                IQR(PTS) = {{ p1_integration.outlier_relation.n_pts_iqr }} · ECOD 7D (cont.=0,05) = {{ p1_integration.outlier_relation.n_ecod_7d }} ·
+                Ruído DBSCAN (-1) = {{ p1_integration.outlier_relation.n_dbscan_noise }} (interseção ruído ∩ ECOD = {{ p1_integration.outlier_relation.overlap_noise_ecod }}).
+                {{ p1_integration.outlier_relation.note }}
+            </p>
+            {% endif %}
+            <p class="mb-0">
+                <strong>Metodologia temporal ({{ temporal_summary.period_start }} a {{ temporal_summary.period_end }}):</strong>
+                {{ temporal_summary.explanation }}
+            </p>
+        </div>
+    </details>
+</section>

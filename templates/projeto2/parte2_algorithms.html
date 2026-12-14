@@ -47,7 +47,7 @@
             </div>
             {% else %}
             <div class="col-6 col-md-2">
-                <label class="form-label" for="p2a-eps">DBSCAN ε (Raio)</label>
+                <label class="form-label" for="p2a-eps">DBSCAN <span class="symbol-exact">ε</span> (Raio)</label>
                 <input type="number" step="0.1" min="0.3" max="6.0" class="form-control"
                        id="p2a-eps" name="eps" value="{{ selected_eps }}">
             </div>
@@ -55,6 +55,47 @@
                 <label class="form-label" for="p2a-min">minPts</label>
                 <input type="number" step="1" min="2" max="20" class="form-control"
                        id="p2a-min" name="min_samples" value="{{ selected_min_samples }}">
+            </div>
+            {% endif %}
+            {% if selected_algorithm == 'hierarchical' %}
+            <div class="col-6 col-md-2">
+                <label class="form-label" for="p2a-link">Linkage</label>
+                <select class="form-select" id="p2a-link" name="linkage_method">
+                    {% for opt in linkage_options %}
+                    <option value="{{ opt }}" {% if opt == selected_linkage %}selected{% endif %}>{{ opt }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label" for="p2a-met">Métrica</label>
+                <select class="form-select" id="p2a-met" name="metric">
+                    {% for opt in metric_options %}
+                    <option value="{{ opt }}" {% if opt == selected_metric %}selected{% endif %}>{{ opt }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% elif selected_algorithm == 'gmm' %}
+            <div class="col-6 col-md-2">
+                <label class="form-label" for="p2a-cov">Covariância GMM</label>
+                <select class="form-select" id="p2a-cov" name="covariance_type">
+                    {% for opt in covariance_options %}
+                    <option value="{{ opt }}" {% if opt == selected_covariance %}selected{% endif %}>{{ opt }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% elif selected_algorithm == 'spectral' %}
+            <div class="col-6 col-md-2">
+                <label class="form-label" for="p2a-aff">Afinidade</label>
+                <select class="form-select" id="p2a-aff" name="affinity">
+                    {% for opt in affinity_options %}
+                    <option value="{{ opt }}" {% if opt == selected_affinity %}selected{% endif %}>{{ opt }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-6 col-md-2">
+                <label class="form-label" for="p2a-nn">k-NN (vizinhos)</label>
+                <input type="number" step="1" min="2" max="30" class="form-control"
+                       id="p2a-nn" name="n_neighbors" value="{{ selected_n_neighbors }}">
             </div>
             {% endif %}
 
@@ -66,6 +107,14 @@
                         {{ v }} — {{ dictionary.get(v, {}).get('label', v) }}
                     </option>
                     {% endfor %}
+                </select>
+            </div>
+
+            <div class="col-6 col-md-2">
+                <label class="form-label" for="p2a-smode">Projeção Scatter</label>
+                <select class="form-select" id="p2a-smode" name="scatter_mode">
+                    <option value="vars" {% if scatter_mode == 'vars' %}selected{% endif %}>Eixos X × Y</option>
+                    <option value="pca" {% if scatter_mode == 'pca' %}selected{% endif %}>PCA 2D (Visual)</option>
                 </select>
             </div>
 
@@ -108,7 +157,7 @@
     </div>
     <p class="text-secondary small mb-2">{{ algorithms[selected_algorithm].description }}</p>
     <p class="text-secondary small mb-0">
-        <strong>Parâmetros aplicados:</strong> <code>{{ result.hyperparameters }}</code>
+        <strong>Parâmetros aplicados:</strong> <code>{{ result.effective_params }}</code>
         {% if result.extra_metrics %}
         · <strong>Métricas do modelo:</strong> <code>{{ result.extra_metrics }}</code>
         {% endif %}
@@ -124,7 +173,11 @@
 </section>
 
 {% include "components/_clustering_profiles.html" %}
+{% include "components/_clustering_analysis_tables.html" %}
 {% include "components/_clustering_charts.html" %}
+{% include "components/_clustering_k_table.html" %}
+{% include "components/_clustering_scientific_details.html" %}
+{% include "components/_clustering_conclusions.html" %}
 {% include "components/_clustering_questions.html" %}
 {% endblock %}
 

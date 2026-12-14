@@ -1,4 +1,4 @@
-{# Grid reutilizável com os 7 gráficos obrigatórios (+ Dendrograma se Hierárquico) #}
+{# Grid reutilizável com os 7 gráficos obrigatórios + distribuição por equipe e diagnósticos #}
 <section class="mb-4 fade-in" id="p2-graficos">
     <div class="mb-3">
         <h2 class="h4 mb-1">Visualizações Padronizadas dos Agrupamentos</h2>
@@ -38,6 +38,13 @@
                 <div id="chart-p2-counts" class="chart-box"></div>
             </div>
         </div>
+        {% if charts.team_dist %}
+        <div class="col-12">
+            <div class="glass-card">
+                <div id="chart-p2-team-dist" class="chart-box"></div>
+            </div>
+        </div>
+        {% endif %}
         {% if charts.k_comp %}
         <div class="col-12">
             <div class="glass-card">
@@ -52,6 +59,19 @@
             </div>
         </div>
         {% endif %}
+        {% if charts.dbscan_sensitivity %}
+        <div class="col-12">
+            <div class="glass-card">
+                <div id="chart-p2-dbscan-sens" class="chart-box"></div>
+            </div>
+        </div>
+        {% endif %}
+        {% if charts.gmm_covariances %}
+        <div class="col-12">
+            <div class="glass-card">
+                <div id="chart-p2-gmm-cov" class="chart-box"></div>
+            </div>
+        </div>
+        {% endif %}
     </div>
 </section>
-

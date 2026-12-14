@@ -1,0 +1,61 @@
+<!-- ================= 5. TABELA RASTREÁVEL DE REGISTROS ================= -->
+<section class="glass-card fade-in" aria-labelledby="outlier-table-title">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-3 gap-2">
+        <div>
+            <h2 class="h5 mb-1" id="outlier-table-title">
+                5. Registros Classificados ({{ active_result.method_label }})
+            </h2>
+            <p class="text-secondary small mb-0">
+                Rastreabilidade estável por <code>GAME_ID</code> e <code>TEAM_ID</code> ·
+                Regra: <code>{{ active_result.comparison_rule }}</code> ·
+                {% if selected_scope == 'multivariate' %}Apresenta as 7 variáveis do detector (máx. 50 exibidos).{% else %}Variável <code>{{ selected_variable }}</code> destacada (máx. 50 exibidos).{% endif %}
+            </p>
+        </div>
+        <span class="badge badge-accent">
+            {% if active_result.applicable %}{{ n_outliers | num }} registros{% else %}Não aplicável{% endif %}
+        </span>
+    </div>
+
+    {% if not active_result.applicable %}
+    <div class="empty-state">
+        <i class="bi bi-slash-circle"></i>
+        <p class="mb-0"><strong>Detector não aplicável:</strong> {{ active_result.reason }}</p>
+    </div>
+    {% elif outlier_rows %}
+    <div class="table-responsive">
+        <table class="table table-glass table-sm small align-middle mb-0" id="outlier-records-table">
+            <thead>
+                <tr>
+                    {% for c in outlier_cols %}
+                    <th {% if c == selected_variable and selected_scope == 'univariate' %}class="text-accent"{% endif %}>{{ c }}</th>
+                    {% endfor %}
+                    <th class="text-end">Escore</th>
+                    <th>Classificação</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in outlier_rows %}
+                <tr>
+                    {% for v in item.cells %}
+                    {% set col_name = outlier_cols[loop.index0] %}
+                    <td class="{% if col_name == selected_variable and selected_scope == 'univariate' %}fw-bold text-accent {% endif %}{% if col_name in ('GAME_ID', 'TEAM_ID') %}font-monospace{% endif %}">
+                        {% if v is none %}<span class="text-missing">Ausente</span>
+                        {% elif col_name in ('GAME_ID', 'TEAM_ID') %}{{ v }}
+                        {% elif v is number %}{{ v | num }}
+                        {% else %}{{ v }}{% endif %}
+                    </td>
+                    {% endfor %}
+                    <td class="text-end font-monospace"><code>{{ (item.score | num(4)) if item.score is not none else '—' }}</code></td>
+                    <td><span class="badge badge-soft">{{ item.classification }}</span></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="empty-state">
+        <i class="bi bi-check2-all"></i>
+        <p class="mb-0">Nenhum outlier ou ruído detectado nesta configuração.</p>
+    </div>
+    {% endif %}
+</section>

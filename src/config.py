@@ -61,7 +61,7 @@ OUTLIER_METHODS = {
     "iqr_ext": "IQR / Boxplot Extremo (k = 3,0)",
     "zscore": "Z-Score Clássico (|z| > 3,0)",
     "mod_zscore": "Z-Score Modificado / MAD (|Mz| > 3,5)",
-    "grubbs": "Teste de Grubbs (ESD Sequencial, α = 5%)",
+    "grubbs": "Teste de Grubbs (Sequencial Iterativo, α = 5%)",
     "ecod": "ECOD · Distribuição Acumulada Empírica (5%)",
     "knn": "K-NN · K-Nearest Neighbors (k = 5, 5%)",
     "dbscan": "DBSCAN · Agrupamento por Densidade (Ruído)",

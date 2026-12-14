@@ -1,0 +1,75 @@
+<!-- MÓDULO 4: COEFICIENTE DE VARIAÇÃO (CV), VALIDADE E QUADRO COMPARATIVO -->
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <section class="glass-card h-100 fade-in">
+            <h2 class="h5 mb-2">Formulação e Validade do CV · {{ selected_variable }}</h2>
+            <div class="math-block mb-3 small">
+                \[\text{CV} = \frac{s}{\bar{x}} \times 100\%, \qquad D_R = \frac{\text{IQR}}{\text{Md}} \times 100\%\]
+                <span class="text-secondary d-block mt-1">Medida adimensional de dispersão relativa (distinta do desvio padrão amostral \(s\)).</span>
+            </div>
+            <div class="insight-grid mb-3">
+                <div class="insight"><span class="insight-label">CV% ({{ bundle.scope_label }})</span><span class="insight-value text-accent">{{ stats.cv_pct | num }} {% if stats.cv_pct is not none %}%{% endif %}</span></div>
+                <div class="insight"><span class="insight-label">Razão D_R = (IQR/Md)×100</span><span class="insight-value">{{ stats.dr_iqr_median | num }} {% if stats.dr_iqr_median is not none %}%{% endif %}</span></div>
+                <div class="insight"><span class="insight-label">Validade Operacional</span><span class="insight-value small">{{ bundle.cv_analysis.status }}</span></div>
+                <div class="insight"><span class="insight-label">Classificação Relativa</span><span class="insight-value small">{{ bundle.cv_analysis.classification }}</span></div>
+            </div>
+            <p class="small text-secondary mb-2">{{ bundle.cv_analysis.validity_note }}</p>
+            <p class="small text-secondary mb-0">{{ bundle.cv_analysis.context_note }}</p>
+        </section>
+    </div>
+
+    <div class="col-lg-6">
+        <section class="glass-card h-100 fade-in">
+            <h2 class="h5 mb-2">Comparação entre Variáveis e Rigor Interpretativo</h2>
+            <p class="small text-secondary mb-2">
+                Como <code>PTS</code> (~115 pts), <code>REB</code> (~44 reb) e <code>BLK</code> (~5 tocos) operam em magnitudes distintas,
+                o desvio padrão bruto isolado não mede regularidade relativa comparável entre atributos.
+            </p>
+            <ul class="small text-secondary mb-0 ps-3">
+                <li class="mb-1"><strong>Contagens discretas baixas (STL, BLK):</strong> variação de poucas unidades eleva o CV% por dispersão real combinada à baixa média — não é erro matemático nem invalidade automática.</li>
+                <li class="mb-1"><strong>Regularidade ≠ Qualidade:</strong> menor CV significa menor oscilação em torno da própria média, podendo coexistir com produção média modesta.</li>
+                <li><strong>Confronto com D_R:</strong> quando há forte assimetria ou extremos, <code>D_R = (IQR/Md)×100</code> complementa o CV clássico sem substituí-lo como sinônimo exato.</li>
+            </ul>
+        </section>
+    </div>
+</div>
+
+<section class="glass-card fade-in" aria-labelledby="cv-matrix-title">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-3 gap-2">
+        <div>
+            <h2 class="h5 mb-1" id="cv-matrix-title">Quadro-Resumo Obrigatório de CV% (7 Variáveis × Equipes)</h2>
+            <p class="text-secondary small mb-0">Rankings calculados antes do arredondamento: <span class="badge badge-soft">★ Menor CV (mais regular)</span> · <span class="badge badge-accent">▲ Maior CV (mais irregular)</span></p>
+        </div>
+        <span class="badge badge-soft">Grupo: {{ selected_comp_teams | join(', ') }}</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-glass table-sm align-middle mb-0" id="cv-matrix-table">
+            <thead>
+                <tr>
+                    <th>Variável</th>
+                    {% for t in selected_comp_teams %}<th class="text-end">{{ t }} (CV%)</th>{% endfor %}
+                    <th>Mais regular / irregular (Δ p.p.)</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in bundle.matrices.cv %}
+                <tr>
+                    <td><code>{{ row.var }}</code></td>
+                    {% for c in row.cells %}
+                    <td class="text-end">
+                        <span class="fw-semibold">{{ c.value | num }} {% if c.value is not none %}%{% endif %}</span>
+                        {% if c.is_min %}<span class="badge badge-soft ms-1">★</span>{% endif %}
+                        {% if c.is_max %}<span class="badge badge-accent ms-1">▲</span>{% endif %}
+                    </td>
+                    {% endfor %}
+                    <td class="small text-secondary">
+                        {% if row.extremes.min_teams %}
+                        ★ {{ row.extremes.min_teams | join('/') }} vs ▲ {{ row.extremes.max_teams | join('/') }} (Δ={{ row.extremes.diff | num }} p.p.)
+                        {% else %}Indefinido{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>

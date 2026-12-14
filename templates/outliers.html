@@ -3,17 +3,14 @@
 {% block title %}Detecção de Outliers{% endblock %}
 
 {% block content %}
-{% set var_meta = dictionary.get(selected_variable, {}) %}
-
 <header class="page-header fade-in">
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3">
         <div>
-            <span class="eyebrow"><i class="bi bi-bullseye"></i> Análise Técnica · Valores Inconsistentes &amp; Atípicos</span>
-            <h1 class="page-title">Detecção de Outliers</h1>
+            <span class="eyebrow"><i class="bi bi-bullseye"></i> Análise Técnica · Valores Inconsistentes, Outliers 1D &amp; Anomalias 7D</span>
+            <h1 class="page-title">Detecção de Outliers e Anomalias</h1>
             <p class="page-subtitle">
-                Auditoria técnica coluna a coluna e resultados da aplicação dos métodos <strong>Z-Score</strong>,
-                <strong>IQR / Boxplot</strong>, <strong>Teste de Grubbs</strong>, <strong>ECOD</strong>,
-                <strong>K-NN</strong>, <strong>DBSCAN</strong> e <strong>LOF</strong>.
+                Auditoria univariada nas {{ n_base_cols | num }} colunas e separação explícita entre
+                <strong>Escopo Univariado (1D)</strong> e <strong>Escopo Multivariado (7D)</strong>, sem remoção automática de extremos reais.
             </p>
         </div>
         <a href="{{ url_for('teoria') }}#teoria-outliers" class="btn btn-sm badge-soft py-2 px-3">
@@ -22,13 +19,27 @@
     </div>
 </header>
 
-<!-- ================= 1. TABELA POR COLUNA: INCONSISTENTES E OUTLIERS ================= -->
+<!-- ================= DISTINÇÕES CONCEITUAIS ================= -->
+<section class="row g-3 mb-4" aria-label="Diferenciação conceitual">
+    {% for card in distinctions %}
+    <div class="col-md-6 col-xl-3">
+        <div class="glass-card h-100 p-3">
+            <span class="badge badge-accent mb-2">{{ card.badge }}</span>
+            <h2 class="h6 fw-bold mb-1">{{ card.title }}</h2>
+            <p class="small text-secondary mb-0">{{ card.desc }}</p>
+        </div>
+    </div>
+    {% endfor %}
+</section>
+
+<!-- ================= 1. TABELA POR COLUNA: INCONSISTENTES E OUTLIERS 1D ================= -->
 <section class="glass-card mb-5 fade-in" aria-labelledby="col-summary-title">
     <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center mb-3 gap-2">
         <div>
-            <h2 class="h4 mb-1" id="col-summary-title">1. Quantidade de Campos com Valores Inconsistentes ou Outliers por Coluna</h2>
+            <h2 class="h4 mb-1" id="col-summary-title">1. Auditoria Univariada por Coluna (Inconsistentes no Bruto e Outliers 1D)</h2>
             <p class="text-secondary small mb-0">
-                Levantamento técnico nas 29 colunas da base (<code>2 238</code> registos por coluna): inconsistências no CSV bruto e contagem univariada em cada método.
+                Levantamento nas {{ n_base_cols | num }} colunas da base completa (<code>{{ n_base_rows | num }}</code> registros/coluna).
+                Para comparações 7D simultâneas, selecione <strong>Escopo Multivariado</strong> na seção 2 abaixo.
             </p>
         </div>
     </div>
@@ -40,15 +51,15 @@
                     <th>Coluna</th>
                     <th>Nome</th>
                     <th class="text-end">Inconsistentes (Bruto)</th>
-                    <th class="text-end" title="Cercas de Tukey k = 1,5">IQR Mod. (1,5)</th>
-                    <th class="text-end" title="Cercas de Tukey k = 3,0 (Extremos)">IQR Ext. (3,0)</th>
-                    <th class="text-end" title="|z| > 3,0">Z-Score (3σ)</th>
-                    <th class="text-end" title="Z-Score Modificado |Mz| > 3,5 (MAD)">Z-Mod (MAD)</th>
-                    <th class="text-end" title="Teste de Grubbs iterativo (α = 5%)">Grubbs (5%)</th>
-                    <th class="text-end" title="Empirical Cumulative Distribution-based Outlier Detection (5%)">ECOD (5%)</th>
-                    <th class="text-end" title="K-Nearest Neighbors (5%)">K-NN (5%)</th>
-                    <th class="text-end" title="DBSCAN (pontos de ruído label = -1)">DBSCAN</th>
-                    <th class="text-end" title="Local Outlier Factor (5%)">LOF (5%)</th>
+                    <th class="text-end" title="Cercas de Tukey k = 1,5">IQR (1,5)</th>
+                    <th class="text-end" title="Cercas de Tukey k = 3,0">IQR Ext. (3,0)</th>
+                    <th class="text-end" title="|z| > 3,0 (ddof=1)">Z-Score (3<span class="symbol-exact">σ</span>)</th>
+                    <th class="text-end" title="Z-Score Modificado |M| > 3,5 (MAD)">Z-Mod (MAD)</th>
+                    <th class="text-end" title="Teste de Grubbs sequencial (α = 5%)">Grubbs (5%)</th>
+                    <th class="text-end" title="ECOD 1D sem PyOD (5%)">ECOD 1D (5%)</th>
+                    <th class="text-end" title="K-NN 1D k=5 (5%)">K-NN 1D (5%)</th>
+                    <th class="text-end" title="DBSCAN 1D (eps=0,65, min=8)">DBSCAN 1D</th>
+                    <th class="text-end" title="LOF 1D k=20 (5%)">LOF 1D (5%)</th>
                 </tr>
             </thead>
             <tbody>
@@ -59,20 +70,18 @@
                     <td class="text-end">
                         {% if row.inconsistent > 0 %}
                         <span class="badge badge-accent" title="{{ row.inconsistency_note }}">{{ row.inconsistent | num }}</span>
-                        {% else %}
-                        <span class="text-secondary">0</span>
-                        {% endif %}
+                        {% else %}<span class="text-secondary">0</span>{% endif %}
                     </td>
                     {% if row.is_quantitative %}
-                    <td class="text-end fw-semibold">{{ row.iqr_mod | num }}</td>
-                    <td class="text-end">{{ row.iqr_ext | num }}</td>
-                    <td class="text-end">{{ row.zscore | num }}</td>
-                    <td class="text-end">{{ row.mod_zscore | num }}</td>
-                    <td class="text-end">{{ row.grubbs | num }}</td>
-                    <td class="text-end">{{ row.ecod | num }}</td>
-                    <td class="text-end">{{ row.knn | num }}</td>
-                    <td class="text-end">{{ row.dbscan | num }}</td>
-                    <td class="text-end">{{ row.lof | num }}</td>
+                    <td class="text-end fw-semibold">{{ row.iqr_mod | num if row.iqr_mod is not none else 'Não aplicável' }}</td>
+                    <td class="text-end">{{ row.iqr_ext | num if row.iqr_ext is not none else 'Não aplicável' }}</td>
+                    <td class="text-end">{{ row.zscore | num if row.zscore is not none else 'Não aplicável' }}</td>
+                    <td class="text-end">{{ row.mod_zscore | num if row.mod_zscore is not none else 'Não aplicável' }}</td>
+                    <td class="text-end">{{ row.grubbs | num if row.grubbs is not none else 'Não aplicável' }}</td>
+                    <td class="text-end">{{ row.ecod | num if row.ecod is not none else 'Não aplicável' }}</td>
+                    <td class="text-end">{{ row.knn | num if row.knn is not none else 'Não aplicável' }}</td>
+                    <td class="text-end">{{ row.dbscan | num if row.dbscan is not none else 'Não aplicável' }}</td>
+                    <td class="text-end">{{ row.lof | num if row.lof is not none else 'Não aplicável' }}</td>
                     {% else %}
                     <td colspan="9" class="text-center text-secondary small">Variável identificadora / categórica ({{ row.type }})</td>
                     {% endif %}
@@ -83,72 +92,179 @@
     </div>
 </section>
 
-<!-- ================= 2. FILTROS E DIAGNÓSTICO INTERATIVO ================= -->
+<!-- ================= 2. CONTROLES POR ESCOPO (UNIVARIADO 1D vs MULTIVARIADO 7D) ================= -->
 <form method="post" action="{{ url_for('outliers') }}" class="glass-card filter-bar mb-4 fade-in" id="outlier-filter-form">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <div class="btn-group" role="group" aria-label="Escopo da análise">
+            <button type="submit" name="scope" value="univariate"
+                    onclick="document.getElementById('active-scope-hidden').value='univariate';"
+                    class="btn btn-sm {% if selected_scope == 'univariate' %}btn-accent{% else %}badge-soft{% endif %}">
+                <i class="bi bi-1-circle me-1"></i>Escopo 1: Análise Univariada (1D)
+            </button>
+            <button type="submit" name="scope" value="multivariate"
+                    onclick="document.getElementById('active-scope-hidden').value='multivariate';"
+                    class="btn btn-sm {% if selected_scope == 'multivariate' %}btn-accent{% else %}badge-soft{% endif %}">
+                <i class="bi bi-7-circle me-1"></i>Escopo 2: Análise Multivariada (7D)
+            </button>
+        </div>
+        <span class="badge badge-soft">
+            {% if selected_scope == 'multivariate' %}
+            Variáveis ativas (7D): {{ target_vars | join(', ') }}
+            {% else %}
+            Variável ativa (1D): {{ selected_variable }}
+            {% endif %}
+        </span>
+    </div>
+    <input type="hidden" name="scope" value="{{ selected_scope }}" id="active-scope-hidden">
+
     <div class="row g-3 align-items-end">
-        <div class="col-md-4">
-            <label for="team-select" class="form-label"><i class="bi bi-people me-1"></i>Time</label>
+        <div class="col-md-3">
+            <label for="team-select" class="form-label"><i class="bi bi-people me-1"></i>Equipe / Recorte</label>
             <select class="form-select" id="team-select" name="team" onchange="this.form.submit()">
-                <option value="ALL" {% if selected_team == 'ALL' %}selected{% endif %}>Todos os times</option>
+                <option value="ALL" {% if selected_team == 'ALL' %}selected{% endif %}>Todos os times (Liga completa)</option>
+                {% if selected_scope == 'multivariate' %}
+                <option value="{{ default_group_key }}" {% if selected_team == default_group_key %}selected{% endif %}>Grupo Padrão (BOS, LAL, GSW)</option>
+                {% endif %}
                 {% for t in teams %}
                 <option value="{{ t }}" {% if t == selected_team %}selected{% endif %}>{{ t }}</option>
                 {% endfor %}
             </select>
         </div>
-        <div class="col-md-4">
-            <label for="variable-select" class="form-label"><i class="bi bi-sliders me-1"></i>Variável</label>
+
+        {% if selected_scope == 'univariate' %}
+        <div class="col-md-3">
+            <label for="variable-select" class="form-label"><i class="bi bi-sliders me-1"></i>Variável (1D)</label>
             <select class="form-select" id="variable-select" name="variable" onchange="this.form.submit()">
                 {% for v in variables %}
-                <option value="{{ v }}" {% if v == selected_variable %}selected{% endif %}>
-                    {{ v }} — {{ dictionary.get(v, {}).get('label', v) }}
-                </option>
+                <option value="{{ v }}" {% if v == selected_variable %}selected{% endif %}>{{ v }} — {{ dictionary.get(v, {}).get('label', v) }}</option>
                 {% endfor %}
             </select>
         </div>
-        <div class="col-md-4">
-            <label for="method-select" class="form-label"><i class="bi bi-funnel me-1"></i>Método de Deteção Ativo</label>
+        {% else %}
+        <div class="col-md-3">
+            <label for="vis-mode-select" class="form-label"><i class="bi bi-eye me-1"></i>Visualização (apenas gráfica)</label>
+            <select class="form-select" id="vis-mode-select" name="vis_mode" onchange="this.form.submit()">
+                <option value="pca" {% if selected_vis_mode == 'pca' %}selected{% endif %}>Projeção PCA 2D (7D → 2D)</option>
+                <option value="scatter" {% if selected_vis_mode == 'scatter' %}selected{% endif %}>Dispersão por Par X × Y</option>
+            </select>
+        </div>
+        {% endif %}
+
+        <div class="col-md-3">
+            <label for="method-select" class="form-label"><i class="bi bi-funnel me-1"></i>Método no Escopo Ativo</label>
             <select class="form-select" id="method-select" name="method" onchange="this.form.submit()">
-                {% for m_key, m_label in methods.items() %}
-                <option value="{{ m_key }}" {% if m_key == selected_method %}selected{% endif %}>{{ m_label }}</option>
+                {% for m_key in scope_methods %}
+                <option value="{{ m_key }}" {% if m_key == selected_method %}selected{% endif %}>{{ methods[m_key] }}</option>
                 {% endfor %}
             </select>
         </div>
+
+        {% if selected_method in ('ecod', 'knn', 'lof') %}
+        <div class="col-md-3">
+            <label for="contam-select" class="form-label"><i class="bi bi-percent me-1"></i>Contamination (corte de escore)</label>
+            <select class="form-select" id="contam-select" name="contamination" onchange="this.form.submit()">
+                {% for c in valid_contam %}
+                <option value="{{ c }}" {% if (c - selected_contamination)|abs < 1e-6 %}selected{% endif %}>{{ (c * 100) | round(0) | int }}% (quantil {{ ((1 - c) * 100) | round(0) | int }}%)</option>
+                {% endfor %}
+            </select>
+        </div>
+        {% elif selected_method == 'dbscan' %}
+        <div class="col-md-3">
+            <label for="eps-select" class="form-label"><i class="bi bi-bullseye me-1"></i>Raio <span class="symbol-exact">ε</span> / min_samples</label>
+            <div class="d-flex gap-2">
+                <select class="form-select" id="eps-select" name="eps" onchange="this.form.submit()">
+                    <option value="auto" {% if selected_eps is none %}selected{% endif %}>ε Auto</option>
+                    {% for e in valid_eps if e is not none %}
+                    <option value="{{ e }}" {% if selected_eps is not none and (e - selected_eps)|abs < 1e-6 %}selected{% endif %}>ε={{ e }}</option>
+                    {% endfor %}
+                </select>
+                <select class="form-select" id="minsamp-select" name="min_samples" onchange="this.form.submit()">
+                    {% for ms in valid_min_samples %}
+                    <option value="{{ ms }}" {% if ms == selected_min_samples %}selected{% endif %}>min={{ ms }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        {% endif %}
     </div>
+
+    {% if selected_method == 'knn' or selected_method == 'lof' or (selected_scope == 'multivariate' and selected_vis_mode == 'scatter') %}
+    <div class="row g-3 mt-1 pt-2 border-top" style="border-color: var(--border) !important;">
+        {% if selected_method == 'knn' %}
+        <div class="col-md-3">
+            <label for="knn-k-select" class="form-label">Vizinhos (k para K-NN)</label>
+            <select class="form-select" id="knn-k-select" name="knn_k" onchange="this.form.submit()">
+                {% for k in valid_knn_k %}<option value="{{ k }}" {% if k == selected_knn_k %}selected{% endif %}>k = {{ k }}</option>{% endfor %}
+            </select>
+        </div>
+        {% elif selected_method == 'lof' %}
+        <div class="col-md-3">
+            <label for="lof-k-select" class="form-label">Vizinhos (k para LOF)</label>
+            <select class="form-select" id="lof-k-select" name="lof_k" onchange="this.form.submit()">
+                {% for k in valid_lof_k %}<option value="{{ k }}" {% if k == selected_lof_k %}selected{% endif %}>k = {{ k }}</option>{% endfor %}
+            </select>
+        </div>
+        {% endif %}
+        {% if selected_scope == 'multivariate' and selected_vis_mode == 'scatter' %}
+        <div class="col-md-3">
+            <label for="vis-x-select" class="form-label">Eixo X Visual (não altera 7D)</label>
+            <select class="form-select" id="vis-x-select" name="vis_x" onchange="this.form.submit()">
+                {% for v in target_vars %}<option value="{{ v }}" {% if v == selected_vis_x %}selected{% endif %}>{{ v }}</option>{% endfor %}
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label for="vis-y-select" class="form-label">Eixo Y Visual (não altera 7D)</label>
+            <select class="form-select" id="vis-y-select" name="vis_y" onchange="this.form.submit()">
+                {% for v in target_vars %}<option value="{{ v }}" {% if v == selected_vis_y %}selected{% endif %}>{{ v }}</option>{% endfor %}
+            </select>
+        </div>
+        {% endif %}
+    </div>
+    {% endif %}
     <noscript><button type="submit" class="btn btn-accent mt-3">Aplicar filtros</button></noscript>
 </form>
 
-<!-- ================= CARTÕES COMPARATIVOS DOS MÉTODOS ================= -->
-<section class="row g-3 mb-4" aria-label="Comparação de métodos de deteção">
+<!-- ================= CARTÕES COMPARATIVOS DO ESCOPO ATIVO ================= -->
+<section class="row g-3 mb-4" aria-label="Resultados no escopo selecionado">
     {% for item in method_counts %}
-    <div class="col-6 col-md-4 col-xl-4">
-        <div class="glass-card kpi-card fade-in"
+    <div class="col-6 col-md-4 {% if method_counts|length == 4 %}col-xl-3{% else %}col-xl-4{% endif %}">
+        <div class="glass-card kpi-card fade-in h-100"
              style="{% if item.key == selected_method %}border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent);{% endif %}">
-            <div class="d-flex justify-content-between align-items-center">
-                <i class="bi bi-bullseye kpi-icon"></i>
+            <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="badge badge-soft">{{ item.dimensionality }}D</span>
                 <span class="badge {% if item.key == selected_method %}badge-accent{% else %}badge-soft{% endif %}">
-                    {{ item.pct | num(2) }} %
+                    {% if item.applicable and item.pct is not none %}{{ item.pct | num(2) }} %{% else %}Não aplicável{% endif %}
                 </span>
             </div>
-            <div class="kpi-value">{{ item.count | num }}</div>
+            <div class="kpi-value">{% if item.applicable and item.count is not none %}{{ item.count | num }}{% else %}Não aplicável{% endif %}</div>
             <div class="kpi-label">{{ item.label }}</div>
+            <div class="small text-secondary mt-1"><code>{{ item.hyperparams }}</code></div>
         </div>
     </div>
     {% endfor %}
 </section>
 
-<!-- ================= GRÁFICO (BOXPLOT + EXTREMOS) E PARÂMETROS ================= -->
+<!-- ================= 3. GRÁFICO + INTERPRETAÇÃO CIENTÍFICA ================= -->
 <div class="row g-4 mb-5">
     <div class="col-lg-8">
         <section class="glass-card h-100 fade-in" aria-labelledby="outlier-chart-title">
-            <div class="d-flex justify-content-between align-items-center mb-2">
-                <h2 class="h5 mb-0" id="outlier-chart-title">2. Dispersão &amp; Boxplot de Extremos · {{ selected_variable }}</h2>
-                <span class="badge badge-accent">{{ n_outliers | num }} outliers em {{ n_total | num }} jogos</span>
+            <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
+                <h2 class="h5 mb-0" id="outlier-chart-title">
+                    2. {% if selected_scope == 'multivariate' %}Visualização das Anomalias 7D{% else %}Dispersão &amp; Boxplot · {{ selected_variable }}{% endif %}
+                </h2>
+                <span class="badge badge-accent">
+                    {% if active_result.applicable %}{{ n_outliers | num }} de {{ n_total | num }}{% else %}Não aplicável{% endif %}
+                </span>
             </div>
+            {% if vis_note %}<p class="small text-secondary mb-2"><i class="bi bi-info-circle text-accent me-1"></i>{{ vis_note }}</p>{% endif %}
             {% if graph_json %}
-            <div id="outlier-chart" class="chart-container" role="img"
-                 aria-label="Gráfico de dispersão e boxplot com outliers destacados">
+            <div id="outlier-chart" class="chart-container" role="img" aria-label="Gráfico de outliers e anomalias">
                 <div class="chart-loading"><div class="spinner-border text-accent" role="status"></div></div>
             </div>
+            {% endif %}
+            {% if score_graph_json %}
+            <div id="outlier-score-chart" class="chart-container mt-3" style="min-height: 300px;" role="img"
+                 aria-label="Distribuição de escores ou comparativo entre métodos"></div>
             {% endif %}
         </section>
     </div>
@@ -156,98 +272,69 @@
     <div class="col-lg-4">
         <section class="glass-card h-100 fade-in d-flex flex-column justify-content-between" aria-labelledby="outlier-info-title">
             <div>
-                <h2 class="h5 mb-3" id="outlier-info-title">Limites &amp; Teste de Grubbs ({{ selected_variable }})</h2>
-                <div class="insight-grid">
+                <h2 class="h5 mb-3" id="outlier-info-title">Diagnóstico e Parâmetros Efetivos</h2>
+                <div class="insight-grid mb-3">
+                    <div class="insight">
+                        <span class="insight-label">Escopo / Dimensão</span>
+                        <span class="insight-value small">{{ 'Multivariado' if selected_scope == 'multivariate' else 'Univariado' }} ({{ active_result.dimensionality }}D)</span>
+                    </div>
                     <div class="insight">
                         <span class="insight-label">Método Ativo</span>
-                        <span class="insight-value small">{{ methods[selected_method] }}</span>
+                        <span class="insight-value small">{{ active_result.method_label }}</span>
                     </div>
                     <div class="insight">
-                        <span class="insight-label">Outliers Detetados</span>
-                        <span class="insight-value text-accent">{{ n_outliers | num }} ({{ pct_outliers | num(2) }} %)</span>
+                        <span class="insight-label">Observações Válidas</span>
+                        <span class="insight-value">{{ n_total | num }}</span>
                     </div>
                     <div class="insight">
-                        <span class="insight-label">Cercas Moderadas (1,5·IQR)</span>
-                        <span class="insight-value">[{{ lower_iqr | num }} ; {{ upper_iqr | num }}]</span>
-                    </div>
-                    <div class="insight">
-                        <span class="insight-label">Cercas Extremas (3,0·IQR)</span>
-                        <span class="insight-value">[{{ lower_ext | num }} ; {{ upper_ext | num }}]</span>
-                    </div>
-                    <div class="insight">
-                        <span class="insight-label">Estatística G (Grubbs)</span>
-                        <span class="insight-value"><code>G = {{ grubbs_info.g_stat | num(3) }}</code> (Crít: {{ grubbs_info.g_crit | num(3) }})</span>
-                    </div>
-                    <div class="insight">
-                        <span class="insight-label">p-valor (Grubbs)</span>
-                        <span class="insight-value">
-                            {{ grubbs_info.p_value | num(4) }}
-                            {% if grubbs_info.is_outlier %}
-                            <span class="badge badge-accent ms-1">Significativo</span>
-                            {% else %}
-                            <span class="badge badge-soft ms-1">Não signif.</span>
-                            {% endif %}
+                        <span class="insight-label">Classificados / %</span>
+                        <span class="insight-value text-accent">
+                            {% if active_result.applicable %}{{ n_outliers | num }} ({{ pct_outliers | num(2) }} %){% else %}Não aplicável{% endif %}
                         </span>
                     </div>
+                    {% if selected_scope == 'univariate' and lower_iqr is not none %}
+                    <div class="insight">
+                        <span class="insight-label">Cercas IQR (1,5·IQR)</span>
+                        <span class="insight-value small">[{{ lower_iqr | num }} ; {{ upper_iqr | num }}]</span>
+                    </div>
+                    <div class="insight">
+                        <span class="insight-label">Grubbs (Passo 1)</span>
+                        <span class="insight-value small">
+                            {% if grubbs_info.applicable %}G={{ grubbs_info.g_stat | num(3) }} (Crít={{ grubbs_info.g_crit | num(3) }}, p={{ grubbs_info.p_value | num(4) }}){% else %}Não aplicável{% endif %}
+                        </span>
+                    </div>
+                    {% endif %}
                 </div>
+
+                <div class="p-3 rounded-3 mb-3 small" style="background: rgba(255,255,255,0.02); border: 1px solid var(--border);">
+                    <strong class="text-accent d-block mb-1">Interpretação Contextualizada</strong>
+                    <span class="text-secondary">{{ active_result.interpretation }}</span>
+                </div>
+
+                {% if active_result.warnings %}
+                <div class="p-2 rounded-3 small text-warning mb-2" style="background: rgba(250, 204, 21, 0.08); border: 1px solid rgba(250, 204, 21, 0.25);">
+                    <strong><i class="bi bi-exclamation-triangle me-1"></i>Notas Metodológicas:</strong>
+                    <ul class="mb-0 ps-3 mt-1">{% for w in active_result.warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+                </div>
+                {% endif %}
             </div>
 
-            <div class="pt-3 mt-3 border-top" style="border-color: var(--border) !important;">
+            <div class="pt-3 mt-2 border-top" style="border-color: var(--border) !important;">
                 <a href="{{ url_for('teoria') }}#teoria-outliers" class="btn btn-sm badge-soft w-100 py-2">
-                    <i class="bi bi-journal-bookmark me-1 text-accent"></i>Consultar Teoria deste Método
+                    <i class="bi bi-journal-bookmark me-1 text-accent"></i>Consultar Teoria e Limitações
                 </a>
             </div>
         </section>
     </div>
 </div>
 
-<!-- ================= 3. TABELA DE JOGOS OUTLIERS ================= -->
-<section class="glass-card fade-in" aria-labelledby="outlier-table-title">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <div>
-            <h2 class="h5 mb-1" id="outlier-table-title">3. Registos Classificados como Outliers ({{ methods[selected_method] }})</h2>
-            <p class="text-secondary small mb-0">Ordenados de forma decrescente por <code>{{ selected_variable }}</code> (máx. 50 exibidos).</p>
-        </div>
-        <span class="badge badge-accent">{{ n_outliers | num }} registos</span>
-    </div>
-
-    {% if outlier_rows %}
-    <div class="table-responsive">
-        <table class="table table-glass table-sm small align-middle mb-0" id="outlier-records-table">
-            <thead>
-                <tr>
-                    {% for c in outlier_cols %}
-                    <th {% if c == selected_variable %}class="text-accent"{% endif %}>{{ c }}</th>
-                    {% endfor %}
-                </tr>
-            </thead>
-            <tbody>
-                {% for row in outlier_rows %}
-                <tr>
-                    {% for v in row %}
-                    <td {% if outlier_cols[loop.index0] == selected_variable %}class="fw-bold text-accent"{% endif %}>
-                        {% if v is none %}<span class="text-missing">NaN</span>{% else %}{{ v }}{% endif %}
-                    </td>
-                    {% endfor %}
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-    </div>
-    {% else %}
-    <div class="empty-state">
-        <i class="bi bi-check2-all"></i>
-        <p class="mb-0">Nenhum outlier detetado para este filtro e método.</p>
-    </div>
-    {% endif %}
-</section>
+{% include "components/_outlier_comparison.html" %}
+{% include "components/_outlier_records.html" %}
 {% endblock %}
 
 {% block scripts %}
-{% if graph_json %}
 <script>
-    const outlierFigure = {{ graph_json | safe }};
-    renderPlotlyChart("outlier-chart", outlierFigure);
+    {% if graph_json %}renderPlotlyChart("outlier-chart", {{ graph_json | safe }});{% endif %}
+    {% if score_graph_json %}renderPlotlyChart("outlier-score-chart", {{ score_graph_json | safe }});{% endif %}
 </script>
-{% endif %}
 {% endblock %}

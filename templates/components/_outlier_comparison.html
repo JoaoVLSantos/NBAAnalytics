@@ -1,0 +1,79 @@
+<!-- ================= 4. COMPARAÇÃO DE MÉTODOS & CONCORDÂNCIA (JACCARD) ================= -->
+<section class="glass-card mb-5 fade-in" id="concordance-section" aria-labelledby="comparison-title">
+    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center mb-3 gap-2">
+        <div>
+            <h2 class="h5 mb-1" id="comparison-title">4. Comparação entre Métodos e Matriz de Concordância (Jaccard)</h2>
+            <p class="text-secondary small mb-0">
+                Consolidado do escopo ativo ({% if selected_scope == 'multivariate' %}Multivariado 7D{% else %}Univariado 1D · {{ selected_variable }}{% endif %}),
+                hiperparâmetros efetivos e concordância operacional par-a-par.
+            </p>
+        </div>
+        <div class="d-flex flex-wrap gap-2 small">
+            <span class="badge badge-soft">≥ 1 método: {{ analysis.concordance.n_any | num }}</span>
+            <span class="badge badge-accent">≥ 2 métodos: {{ analysis.concordance.n_multi | num }}</span>
+            <span class="badge badge-soft">Exclusivos (1 método): {{ analysis.concordance.n_single | num }}</span>
+        </div>
+    </div>
+
+    <div class="table-responsive mb-4">
+        <table class="table table-glass table-sm align-middle mb-0" id="methods-comparison-table">
+            <thead>
+                <tr>
+                    <th>Método</th>
+                    <th>Escopo</th>
+                    <th class="text-end">Obs. Válidas</th>
+                    <th>Hiperparâmetros Efetivos</th>
+                    <th class="text-end">Detectados</th>
+                    <th class="text-end">% Detectada</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in analysis.comparison_table %}
+                <tr {% if item.key == selected_method %}style="background: rgba(249, 115, 22, 0.08);"{% endif %}>
+                    <td class="fw-semibold">{{ item.method }}</td>
+                    <td class="small text-secondary">{{ item.scope }}</td>
+                    <td class="text-end">{{ item.n_obs | num }}</td>
+                    <td class="small"><code>{{ item.hyperparams }}</code></td>
+                    <td class="text-end fw-bold">
+                        {% if item.applicable and item.count is not none %}{{ item.count | num }}{% else %}<span class="text-secondary">Não aplicável</span>{% endif %}
+                    </td>
+                    <td class="text-end">
+                        {% if item.applicable and item.pct is not none %}{{ item.pct | num(2) }} %{% else %}<span class="text-secondary">Não aplicável</span>{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    {% if analysis.concordance.matrix %}
+    <details>
+        <summary class="text-accent fw-semibold small" style="cursor: pointer;">
+            Ver Matriz de Similaridade de Jaccard J(A, B) = |A ∩ B| / |A ∪ B| entre métodos aplicáveis
+        </summary>
+        <div class="table-responsive mt-3">
+            <table class="table table-glass table-sm align-middle mb-2" id="jaccard-matrix-table">
+                <thead>
+                    <tr>
+                        <th>Método</th>
+                        {% for mk in analysis.concordance.methods %}
+                        <th class="text-end"><code>{{ mk }}</code></th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in analysis.concordance.matrix %}
+                    <tr>
+                        <td><code>{{ row.method }}</code></td>
+                        {% for cell in row.cells %}
+                        <td class="text-end small">{{ cell.text }}</td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="small text-secondary mb-0">{{ analysis.concordance.note }}</p>
+    </details>
+    {% endif %}
+</section>
