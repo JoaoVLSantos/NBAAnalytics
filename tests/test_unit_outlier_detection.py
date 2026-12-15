@@ -207,3 +207,32 @@ class TestUnitOutlierDetection(unittest.TestCase):
         self.assertTrue(by_col["PTS"]["is_quantitative"])
         self.assertEqual(len(OUTLIER_THEORY_GUIDE), 7)
         self.assertEqual(len(CONCEPTUAL_DISTINCTIONS), 4)
+
+    def test_ecod_reference_consistency_and_domain_tolerance(self) -> None:
+        import numpy as np
+        from scipy import stats as sp_stats
+        from src.data_schema import PCT_TOLERANCE
+
+        self.assertEqual(PCT_TOLERANCE, 0.002)
+        # Comparação independente do ECOD (rank_max/(n+1) vs ECDF rank/n de Li et al. 2022)
+        real_df = get_clean_df()
+        tv = get_target_variables()
+        X = real_df[tv].to_numpy(dtype=float)
+        n, d = X.shape
+        u_l = np.zeros((n, d))
+        u_r = np.zeros((n, d))
+        u_s = np.zeros((n, d))
+        for j in range(d):
+            col = X[:, j]
+            u_l[:, j] = -np.log(np.clip(sp_stats.rankdata(col, method="max") / n, 1e-12, 1.0))
+            u_r[:, j] = -np.log(np.clip(sp_stats.rankdata(-col, method="max") / n, 1e-12, 1.0))
+            u_s[:, j] = u_l[:, j] if sp_stats.skew(col) < 0 else u_r[:, j]
+        ref_scores = np.maximum(u_l.sum(axis=1), np.maximum(u_r.sum(axis=1), u_s.sum(axis=1)))
+        ref_mask = ref_scores > float(np.quantile(ref_scores, 0.95))
+
+        ecod_res = run_scope_analysis(real_df, scope="multivariate", variable="PTS", target_vars=tv, active_method="ecod")
+        app_mask = ecod_res["active_result"]["mask"].to_numpy(dtype=bool)
+        jaccard = float((app_mask & ref_mask).sum() / (app_mask | ref_mask).sum())
+        corr = float(sp_stats.spearmanr(ecod_res["active_result"]["scores"].to_numpy(), ref_scores).statistic)
+        self.assertEqual(jaccard, 1.0)
+        self.assertGreater(corr, 0.9999)

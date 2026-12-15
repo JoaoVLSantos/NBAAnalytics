@@ -62,7 +62,7 @@
             </p>
         </div>
         {% if dbscan_grid.knn_quantiles %}
-        <span class="badge badge-soft font-monospace">
+        <span class="badge badge-soft font-monospace text-wrap text-start">
             Distâncias k-NN (k={{ dbscan_grid.knn_quantiles.k }}):
             P25={{ dbscan_grid.knn_quantiles.q25 }} · Mediana={{ dbscan_grid.knn_quantiles.median }} · P75={{ dbscan_grid.knn_quantiles.q75 }} · P90={{ dbscan_grid.knn_quantiles.q90 }}
         </span>

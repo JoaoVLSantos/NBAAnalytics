@@ -1,208 +1,124 @@
-# 🏀 NBA Analytics — Qualidade de Dados, Outliers e Estatística Descritiva
+# NBAAnalytics — Sistema Interativo de Análise Estatística e Clustering da NBA
 
-🌐 **Aplicação Online (Vercel):** [https://nba-analytics-sooty.vercel.app/](https://nba-analytics-sooty.vercel.app/)
-
-Aplicação web interativa desenvolvida em **Flask** e **Plotly** para auditoria de qualidade de dados, diagnóstico formal de valores ausentes (*missing values*), detecção univariada e multivariada de *outliers* e análise estatística descritiva sobre estatísticas oficiais de partidas da temporada regular da **NBA temporada 25/26** (`2 238` registos e `29` variáveis).
+Sistema web acadêmico desenvolvido em **Python** e **Flask** para atender integralmente aos **Projetos 1 e 2** da disciplina de **Laboratório de Ciência de Dados (2026.2)** da **Universidade Federal do Agreste de Pernambuco (UFAPE)**, substituindo relatórios estáticos por uma aplicação interativa, auditável e reproduzível.
 
 ---
 
-## 📂 Estrutura do Projeto
+## Demonstração e Repositório
+
+* **Aplicação pública (Vercel):** [https://nba-analytics-sooty.vercel.app/](https://nba-analytics-sooty.vercel.app/)  
+  *Situação observada na auditoria final:* a URL pública responde com HTTP 200 nos endpoints principais com KaTeX `0.16.11` ativo (deploy referente à revisão anterior no GitHub); os ajustes pontuais realizados na Etapa 8 (`PCT_TOLERANCE = 0,002`, guarda de `CV%` negativo, responsividade de badge k-NN no mobile e documentação final) aguardam commit/push autorizado para atualização da produção.
+* **Repositório GitHub:** [https://github.com/JoaoVLSantos/NBAAnalytics](https://github.com/JoaoVLSantos/NBAAnalytics)
+
+---
+
+## Visão Geral dos Projetos Implementados
+
+### Projeto 1 — Auditoria de Dados, Outliers e Estatística Descritiva
+1. **Caracterização, Dicionário e Qualidade ([`/`](routes/overview.py), [`/qualidade`](routes/quality.py)):**
+   * Base oficial de box scores equipe-partida da temporada regular da NBA (`2 238` observações × `29` colunas tratadas; `1 119` jogos únicos; `30` franquias; período observado **`2025-10-21` a `2026-03-29`**).
+   * Dicionário completo com nome original, sigla preservada, rótulo em português brasileiro, tipo estatístico, `dtype` computacional, unidade de medida, domínio esperado, papel analítico e prevenção de *data leakage*.
+   * Conversão explícita de `GAME_DATE` para `datetime64[ns]` com ordenação cronológica e auditoria de datas inválidas; parser defensivo de `WL` para `Int64` categórico binário (`1 = vitória`, `0 = derrota`); validação de 9 regras esportivas de domínio e correção auditada de escalas percentuais (`W_PCT`, `FG_PCT`, `FG3_PCT`, `FT_PCT`, totalizando `7 452` escalas `×1 000` corrigidas com erro máximo observado `0,0005` contra `num/den`, sob `PCT_TOLERANCE = 0,002`).
+   * **Valores ausentes:** a base tratada real possui `0` ausências (`100,00 %` de completude), fazendo com que os 4 testes retornem estado explícito **`Não aplicável`** (nunca `p = 1,0` sintético). Cenários didáticos simulados (**MCAR** e **MAR**) demonstram o comportamento do **Teste de Little (1988, EM iterativo)**, aproximação metodológica de **Jamshidian & Jalal (2010, Hawkins + Anderson-Darling)**, **Listing & Schlittgen (1998, Welch + Bonferroni + Mann-Whitney)** e **Regressão Logística de Fairclough (2002)**.
+2. **Detecção de Outliers e Anomalias ([`/outliers`](routes/outliers.py)):**
+   * Tabela geral nas `29` colunas com contagens exatas no bruto e por método 1D, além da separação explícita entre **Escopo Univariado (1D)** (`IQR 1,5`, `IQR Extremo 3,0`, `Z-Score 3σ`, `Z-Score Modificado MAD`, `Grubbs clássico + remoção sequencial`, `ECOD 1D`, `K-NN 1D`, `DBSCAN 1D`, `LOF 1D`) e **Escopo Multivariado (7D)** (`ECOD 7D`, `K-NN 7D`, `DBSCAN 7D`, `LOF 7D`) sem dependência de PyOD.
+   * Identificação rastreável por `GAME_ID` e `TEAM_ID`, matriz de concordância **Jaccard** e distinção clara entre erro de dados, outlier estatístico e ruído de densidade.
+3. **Estatística Descritiva Comparativa em 6 Módulos ([`/descritiva`](routes/descriptive.py)):**
+   * **Univariada & Boxplot Completo:** média, mediana, todas as modas (`PTS` trimodal), mínimo, máximo, amplitude, variância/desvio padrão amostrais (`ddof = 1`), quartis por interpolação linear (Hyndman & Fan tipo 7) e Boxplot contendo todos os 9 elementos obrigatórios + diferenciação entre cercas teóricas e bigodes observados.
+   * **Comparação & Z-Score, Assimetria (`G₁`), CV% e IQR:** gráficos comparativos em escala original vs. Z-Score com população de referência comum, histograma em densidade + curva KDE (Scott), quadros-resumo `7 variáveis × equipes`, guarda contra CV negativo (`mean <= 0`), razão robusta $D_R = (\text{IQR}/\text{Md})\times 100$ e análise de sensibilidade temporária sem outliers.
+
+### Projeto 2 — Aprendizado Não Supervisionado e Clustering ([`/projeto2`](routes/projeto2.py))
+* **Variáveis obrigatórias (7D):** `PTS`, `REB`, `AST`, `STL`, `BLK`, `PF` e `FG3M`, padronizadas com `StandardScaler` (`ddof = 0`).
+* **Parte 1 (`K-Means`, `/projeto2/parte1`):** partições $K \in \{2, 3, 4\}$ (`k-means++`, `n_init = 10`, `random_state = 42`) sobre observações equipe-partida das equipes selecionadas (padrão `BOS, LAL, GSW`), justificativa dos hiperparâmetros, lideranças independentes por variável, proximidade à origem padronizada ($B_k$ e $M_k$), os 7 gráficos obrigatórios (incluindo Scatter `X × Y` ou projeção visual PCA 2D e timeline cronológica) e escolha baseada em Silhouette, Davies-Bouldin, Calinski-Harabasz e inércia (WCSS).
+* **Parte 2 (`Hierarchical`, `DBSCAN`, `GMM`, `Spectral`, `/projeto2/parte2`):** sub-abas independentes com ajuste interativo de linkage/métrica (+ dendrograma), $\varepsilon$ e $\text{minPts}$ (com cobertura %, core/borda/ruído explicitados), covariâncias `full`/`tied`/`diag`/`spherical` (AIC, BIC, parâmetros livres $p$ e entropia posterior $H_i$) e afinidade espectral `nearest_neighbors`/`rbf`.
+* **Parte 3 (30 Equipes, `/projeto2/parte3`):** mudança de unidade amostral agregando médias no período observado antes da padronização Z-Score ($N = 30$), contraste com dispersão intra-equipe (`CV%`/`IQR` do Projeto 1) e evolução temporal ponderada sobre grupos fixos.
+* **Comparação, Perguntas Norteadoras e Base Teórica (`/projeto2/comparacao`, `/projeto2/teoria`):** confronta os 5 algoritmos nos dois níveis sem eleger partições parciais do DBSCAN como vencedoras sobre partições 100%, calcula concordância ARI no subconjunto comum, responde dinamicamente às 6 perguntas literais do enunciado e apresenta formulação matemática via **KaTeX `0.16.11`**.
+
+---
+
+## Tecnologias Utilizadas
+
+* **Backend e Dados:** Python `3.13`, Flask `3.1.3`, pandas `2.3.3`, NumPy `2.5.x`, SciPy `1.18.1`, scikit-learn `1.9+` (sem PyOD em produção).
+* **Visualização e Interface:** Plotly (`5.24.1` servidor / `plotly-2.27.0` cliente), Bootstrap `5.3.3`, Bootstrap Icons `1.11.3`, KaTeX `0.16.11`.
+* **Hospedagem e Qualidade:** Vercel (`@vercel/python`, serverless), suíte `unittest` + validação em navegador real via Edge Headless CDP.
+
+---
+
+## Estrutura do Repositório
 
 ```text
 NBAAnalytics/
+├── app.py                              # Application Factory Flask e filtro numérico PT-BR (`| num`)
+├── requirements.txt                    # Dependências enxutas de produção (~1,34 MB app + libs padrão)
+├── vercel.json                         # Manifesto Serverless Vercel (`includeFiles`: data, src, routes, templates, static)
 ├── data/
-│   ├── raw/                             # Base bruta original (stats_times_regular_final - stats_times_regular_final.csv)
-│   └── processed/                       # Base limpa e padronizada (nba_cleaned.csv)
-├── src/                                 # Camada analítica e estatística (desacoplada do Flask)
-│   ├── clustering/                      # Projeto 2: pré-processamento, 5 algoritmos, perfis e teoria
-│   │   ├── preprocessing.py             # Filtro por times (Partes 1–2) e agregação 30 times (Parte 3)
-│   │   ├── registry.py                  # Registry Pattern dos 5 algoritmos de clustering
-│   │   ├── algorithms.py                # K-Means, Hierarchical (Ward), DBSCAN, GMM e Spectral
-│   │   ├── profiling.py                 # Rotulagem semântica, comparação K=2,3,4 e 6 perguntas NBA
-│   │   ├── service.py                   # Orquestração compartilhada de filtros, métricas e gráficos
-│   │   └── theory.py                    # 7 fundamentos do K-Means e matemática dos 5 algoritmos
-│   ├── methods/                         # Projeto 1: módulos individuais de testes de missing e outliers
-│   │   ├── little_test.py               # Teste Global MCAR de Little (1988)
-│   │   ├── jamshidian_jalal.py          # Teste Não-Paramétrico de Jamshidian & Jalal (2010)
-│   │   ├── listing_schlittgen.py        # Teste de Listing & Schlittgen (1998)
-│   │   ├── fairclough_logistic.py       # Regressão Logística de Fairclough (2002)
-│   │   ├── iqr_boxplot.py               # Cercas de Tukey / Boxplot (1,5×IQR e 3,0×IQR)
-│   │   ├── zscore.py                    # Z-Score Clássico (3σ) e Z-Score Modificado (MAD)
-│   │   ├── grubbs.py                    # Teste Paramétrico de Grubbs (ESD)
-│   │   ├── ecod.py                      # ECOD (Empirical Cumulative Distribution Outlier Detection)
-│   │   ├── knn.py                       # K-NN (K-Nearest Neighbors) para anomalias
-│   │   ├── dbscan.py                    # DBSCAN (Agrupamento Espacial Baseado em Densidade)
-│   │   └── lof.py                       # LOF (Local Outlier Factor)
-│   ├── visualization/                   # Tema Plotly padronizado e gráficos do Projeto 1 e Projeto 2
-│   │   ├── plotly_theme.py              # Layout padrão (título, eixos com unidades, legenda)
-│   │   └── clustering_charts.py         # Os 7 gráficos obrigatórios + Dendrograma + Comparativo
-│   ├── config.py                        # Constantes, paletas e configurações centralizadas
-│   ├── data_store.py                    # Carregamento e cache lazy (@lru_cache) dos datasets
-│   ├── data_prep.py                     # Limpeza, auditoria de escala (÷1000), extração de siglas e metadados
-│   ├── missing_analysis.py              # Orquestração de diagnóstico, simulação e imputação de missing
-│   ├── outlier_detection.py             # Orquestração da auditoria por coluna e métodos de outliers
-│   └── stats_metrics.py                 # Cálculo de medidas de tendência central, dispersão, separatrizes e forma
-├── routes/                              # Rotas HTTP modularizadas por domínio
-│   ├── overview.py                      # Rota `/`
-│   ├── quality.py                       # Rota `/qualidade`
-│   ├── outliers.py                      # Rota `/outliers`
-│   ├── descriptive.py                   # Rota `/descritiva`
-│   ├── projeto2.py                      # Rotas `/projeto2`, `/projeto2/parte1..3`, `/comparacao`, `/teoria`
-│   └── theory.py                        # Rota `/teoria`
-├── static/
-│   ├── css/style.css                    # Tema escuro (Glassmorphism), dropdowns e indicador de rolagem
-│   └── js/charts.js                     # Renderização Plotly e preservação de posição de scroll em filtros
-├── templates/                           # Templates Jinja2 + Bootstrap 5
-│   ├── components/                      # Componentes reutilizáveis (KPIs, perfis, gráficos, perguntas)
-│   ├── projeto2/                        # Páginas independentes do Projeto 2
-│   │   ├── overview.html                # Visão Geral do Projeto 2
-│   │   ├── parte1_kmeans.html           # Parte 1 — K-Means
-│   │   ├── parte2_algorithms.html       # Parte 2 — Sub-abas (Hierarchical, DBSCAN, GMM, Spectral)
-│   │   ├── parte3_teams.html            # Parte 3 — Agrupamento das 30 franquias
-│   │   ├── comparacao.html              # Comparação dos 5 algoritmos (Partidas vs. Equipes)
-│   │   └── teoria.html                  # Fundamentação teórica e matemática dos 5 algoritmos
-│   ├── base.html                        # Layout base com navbar simplificada (Início, Projeto 1, Projeto 2)
-│   ├── index.html                       # Página inicial: visão geral da base, KPIs e dicionário de dados
-│   ├── data_cleaning.html               # Análise técnica de qualidade, missing, testes formais e imputação
-│   ├── outliers.html                    # Análise técnica de inconsistências e detecção de outliers
-│   ├── descriptive.html                 # Estatística descritiva univariada por franquia e variável
-│   └── theory.html                      # Fundamentação teórica do Projeto 1
-├── tests/                               # Suíte de testes automatizados (25 testes unitários e de integração)
-│   ├── __init__.py                      # Inicializador com carregamento automático da venv local
-│   ├── test_unit_data_prep.py           # Testes unitários de limpeza, extração de siglas e auditoria de escala
-│   ├── test_unit_missing_analysis.py    # Testes unitários de missing, imputação e dos 4 testes formais
-│   ├── test_unit_outlier_detection.py   # Testes unitários dos 7 métodos de detecção de outliers e inconsistências
-│   ├── test_unit_stats_metrics.py       # Testes unitários das medidas descritivas e interpretações
-│   ├── test_unit_clustering.py          # Testes unitários do Projeto 2 (5 algoritmos, K=2..4 e gráficos)
-│   └── test_integration_routes.py       # Testes de integração end-to-end das 6 rotas Flask (GET/POST/404)
-├── app.py                               # Application Factory (`create_app()`) do Flask
-├── vercel.json                          # Configuração de deploy Serverless na Vercel (@vercel/python)
-├── requirements.txt                     # Dependências de produção
-├── .gitignore                           # Exclusões do Git
-└── .vercelignore                        # Exclusões de deploy da Vercel
+│   ├── raw/                            # Dataset bruto preservado (2 238 × 28)
+│   └── processed/nba_cleaned.csv       # Base tratada gerada pelo pipeline (2 238 × 29)
+├── routes/                             # Endpoints Flask (`overview`, `quality`, `outliers`, `descriptive`, `projeto2`, `theory`)
+├── src/
+│   ├── data_schema.py, data_cleaning.py, data_audit.py, data_prep.py, data_store.py
+│   ├── missing_analysis.py, outlier_detection.py, outlier_service.py
+│   ├── stats_metrics.py, stats_comparative.py, stats_synthesis.py, descriptive_service.py
+│   ├── methods/                        # Little (EM), Jamshidian-Jalal, Listing-Schlittgen, Fairclough, IQR, Z-Score, Grubbs, ECOD, K-NN, DBSCAN, LOF
+│   ├── clustering/                     # preprocessing, registry, algorithms, metrics, profiling, comparison, interpretation, integration, questions, conclusions, theory, service
+│   └── visualization/                  # plotly_theme, outlier_charts, descriptive_charts, clustering_charts, clustering_comparison_charts
+├── templates/                          # Base Jinja2 + KaTeX, páginas P1/P2 e parciais em `components/`
+├── static/                             # CSS responsivo escuro e JS (`charts.js` + `renderMath`)
+└── tests/                              # 9 módulos unittest (unitários, integração HTTP, científicos e UI/KaTeX)
 ```
 
 ---
 
-## 🧭 Funcionalidades e Rotas da Aplicação
+## Instalação e Execução Local
 
-| Rota | Aba na Interface | Descrição |
-| :--- | :--- | :--- |
-| `/` | **Visão Geral** | Resumo executivo da base da NBA (`2 238` jogos, `30` franquias, `29` variáveis), amostra dos registos e **Dicionário de Metadados** completo (tipo estatístico, descrição e unidade). |
-| `/qualidade` | **Qualidade & Missing** | Levantamento da quantidade de campos com valores ausentes nas `29` colunas, aplicação dos **4 testes formais de mecanismo de missing** (na base real ou em cenários simulados MCAR/MAR), comparador interativo de **imputação** (`Mediana`, `Média`, `Zero`) e **auditoria de escala** do CSV bruto. |
-| `/outliers` | **Detecção de Outliers** | Levantamento por coluna da quantidade de **valores inconsistentes** e **outliers**, filtro interativo por franquia/variável/método e comparação entre **9 abordagens** (univariadas e multivariadas) com gráficos Boxplot e Dispersão Bivariada (`MIN` vs Variável). |
-| `/descritiva` | **Estatística Descritiva** | Cálculo detalhado por equipa e métrica de medidas de **Tendência Central** (Média, Mediana, Moda), **Dispersão** (Variância amostral, Desvio Padrão, Amplitude, CV%), **Separatrizes** ($Q_1$, $Q_2$, $Q_3$, IQR, Mínimo, Máximo) e **Forma** (Assimetria de Fisher-Pearson ajustada $G_1$), acompanhado de Histograma + Boxplot marginal. |
-| `/projeto2` | **Projeto 2 · Visão Geral** | Resumo executivo, variáveis analisadas (`PTS`, `REB`, `AST`, `STL`, `BLK`, `PF`, `FG3M`) e acesso direto às partes do Projeto 2. |
-| `/projeto2/parte1` | **Projeto 2 · Parte 1** | Algoritmo **K-Means** sobre partidas selecionadas, hiperparâmetros, perfis, os 7 gráficos obrigatórios e comparação $K = 2, 3, 4$ via *Silhouette Score*. |
-| `/projeto2/parte2` | **Projeto 2 · Parte 2** | Sub-abas independentes para **Hierarchical Clustering (Ward + Dendrograma)**, **DBSCAN**, **Gaussian Mixture Model (GMM)** e **Spectral Clustering**. |
-| `/projeto2/parte3` | **Projeto 2 · Parte 3** | Agrupamento de **todas as 30 franquias** da NBA (perfil médio por equipe) com os 5 algoritmos. |
-| `/projeto2/comparacao` | **Projeto 2 · Comparação** | Comparativo dedicado dos **5 algoritmos** nos dois níveis (*Partidas* vs. *30 Equipes*) para tomada de decisão. |
-| `/projeto2/teoria` | **Projeto 2 · Teoria** | Os 7 fundamentos do K-Means, justificativa dos hiperparâmetros e formulação matemática dos 5 algoritmos. |
-| `/teoria` | **Projeto 1 · Base Teórica** | Guia teórico dedicado aos mecanismos **MCAR, MAR e MNAR**, aos **4 testes de missing** e aos **7 grupos de métodos de outliers**. |
+### Requisitos
+Python **3.10+** (validado em **Python 3.13.2**).
 
----
-
-## 🔬 Metodologia Analítica Implementada
-
-### 1. Limpeza, Inconsistências e Padronização ([`src/data_prep.py`](src/data_prep.py))
-* **Auditoria de Escala (`÷ 1 000`)**: Identifica e corrige automaticamente registos do CSV bruto em que proporções (`W_PCT`, `FG_PCT`, `FG3_PCT`, `FT_PCT`) foram exportadas multiplicadas por `1 000` (`> 1.0`) devido à perda do separador decimal.
-* **Extração de Siglas e Remoção de Duplicados**: Padroniza nomes de colunas, remove linhas duplicadas, higieniza textos e extrai `TEAM_ABBREVIATION` a partir de `MATCHUP` (ou gera sigla de 3 letras a partir de `TEAM_NAME`).
-* **Validação de Domínio e Fallback Serverless**: Converte contagens negativas inválidas em `NaN` e suporta processamento em memória para sistemas de arquivos *read-only* (como a Vercel).
-
-### 2. Mecanismos e Testes Estatísticos de Valores Ausentes ([`src/missing_analysis.py`](src/missing_analysis.py))
-* **Mecanismos Clássicos (Rubin, 1976)**:
-  * **MCAR (*Missing Completely at Random*)**: A ausência independe de valores observados ou não observados.
-  * **MAR (*Missing at Random*)**: A ausência depende de outras variáveis observadas na base (ex.: métricas condicionais a `REB` e `AST`).
-  * **MNAR (*Missing Not at Random*)**: A ausência depende do próprio valor não observado.
-* **Testes Formais Implementados**:
-  1. **Teste de Little (1988)** ([`src/methods/little_test.py`](src/methods/little_test.py)): Estatística global $d^2 = \sum n_g (\bar{y}_{obs,g} - \hat{\mu}_{obs,g})^T \hat{\Sigma}_{obs,g}^{-1} (\bar{y}_{obs,g} - \hat{\mu}_{obs,g}) \sim \chi^2_{df}$.
-  2. **Teste de Jamshidian & Jalal (2010)** ([`src/methods/jamshidian_jalal.py`](src/methods/jamshidian_jalal.py)): Avaliação de homocedasticidade/normalidade e teste não-paramétrico de $k$-amostras de **Anderson-Darling** entre padrões de ausência.
-  3. **Teste de Listing & Schlittgen (1998)** ([`src/methods/listing_schlittgen.py`](src/methods/listing_schlittgen.py)): Comparação das médias das variáveis completamente observadas entre o grupo com ausência ($R=1$) e o grupo observado ($R=0$).
-  4. **Regressão Logística de Fairclough (2002)** ([`src/methods/fairclough_logistic.py`](src/methods/fairclough_logistic.py)): Modelo $\text{logit}[P(R_Y = 1 \mid X)] = \beta_0 + \sum \beta_j X_j$ com teste de Razão de Verossimilhança ($G^2$) para distinguir MCAR vs. MAR.
-
-### 3. Métodos de Detecção de Outliers ([`src/outlier_detection.py`](src/outlier_detection.py))
-* **Univariados**:
-  * **IQR / Boxplot (Cercas de Tukey)** ([`src/methods/iqr_boxplot.py`](src/methods/iqr_boxplot.py)): Limites moderados $[Q_1 - 1{,}5 \cdot \text{IQR},\; Q_3 + 1{,}5 \cdot \text{IQR}]$ e extremos $[Q_1 - 3{,}0 \cdot \text{IQR},\; Q_3 + 3{,}0 \cdot \text{IQR}]$.
-  * **Z-Score Clássico ($3\sigma$) e Modificado (MAD)** ([`src/methods/zscore.py`](src/methods/zscore.py)): $|z| = |x - \bar{x}|/s > 3{,}0$ e $|M_i| = 0{,}6745 \cdot |x_i - \tilde{x}| / \text{MAD} > 3{,}5$ (Iglewicz & Hoaglin).
-  * **Teste de Grubbs (ESD)** ([`src/methods/grubbs.py`](src/methods/grubbs.py)): $G = \max |x_i - \bar{x}| / s$ comparado ao valor crítico $t_{\alpha/(2N),\; N-2}$.
-  * **ECOD Univariado (Li et al., 2022)** ([`src/methods/ecod.py`](src/methods/ecod.py)): Pontuação não-paramétrica livre de hiperparâmetros baseada nas caudas da ECDF empírica.
-* **Multivariados (`PTS`, `REB`, `AST`, `STL`, `BLK`, `PF`, `FG3M`)**:
-  * **ECOD Multivariado** ([`src/methods/ecod.py`](src/methods/ecod.py)): Agregação das log-probabilidades de cauda conjunta nas 7 dimensões.
-  * **K-NN (Ramaswamy et al., 2000)** ([`src/methods/knn.py`](src/methods/knn.py)): Distância euclidiana padronizada ao $k$-ésimo vizinho mais próximo ($k=5$).
-  * **DBSCAN (Ester et al., 1996)** ([`src/methods/dbscan.py`](src/methods/dbscan.py)): Agrupamento por densidade ($\varepsilon = 1{,}6$, $\text{minPts} = 5$), rotulando pontos de ruído (`label = -1`) como anomalias.
-  * **LOF (Breunig et al., 2000)** ([`src/methods/lof.py`](src/methods/lof.py)): Rácio da densidade local de alcançabilidade face aos $k=20$ vizinhos mais próximos.
-
-### 4. Estatística Descritiva Univariada ([`src/stats_metrics.py`](src/stats_metrics.py))
-* **Variância e Desvio Padrão Amostrais** (`ddof=1`, divisor $n - 1$).
-* **Quartis por Interpolação Linear** (método padrão do `pandas` / *type 7* de Hyndman & Fan).
-* **Assimetria de Fisher-Pearson Ajustada ($G_1$)** (`scipy.stats.skew(bias=False)`) e classificação qualitativa (Bulmer, 1979).
-* **Coeficiente de Variação ($\text{CV\%}$)**: $(s / \bar{x}) \times 100$ com classificação de dispersão relativa.
-
----
-
-## 🧪 Suíte de Testes Unitários e de Integração (`tests/`)
-
-O projeto conta com **25 testes automatizados** divididos em 6 módulos dentro da pasta [`tests/`](tests/):
-
-| Arquivo de Teste | Tipo | Escopo Validado |
-| :--- | :--- | :--- |
-| [`tests/test_unit_data_prep.py`](tests/test_unit_data_prep.py) | **Unitário** | Remoção de duplicados, extração de `TEAM_ABBREVIATION` a partir de `MATCHUP`, correção automática de escala (`÷ 1 000`) em colunas de proporção (`W_PCT`, `FG_PCT`, `FG3_PCT`, `FT_PCT`), substituição de valores negativos por `NaN` e carregamento das `2 238` partidas reais. |
-| [`tests/test_unit_missing_analysis.py`](tests/test_unit_missing_analysis.py) | **Unitário** | Resumo de valores ausentes por coluna e por franquia, imputação (`median`, `mean`, `zero` e erro em estratégia inválida) e execução dos **4 testes formais** (*Little*, *Jamshidian-Jalal*, *Listing & Schlittgen* e *Fairclough*) nos modos `real`, `mcar` e `mar`. |
-| [`tests/test_unit_outlier_detection.py`](tests/test_unit_outlier_detection.py) | **Unitário** | Validação matemática de **IQR** ($1{,}5\times\text{IQR}$ e $3{,}0\times\text{IQR}$), **Z-Score ($3\sigma$)**, **Z-Score Modificado (MAD)**, **Teste de Grubbs**, **ECOD**, **K-NN**, **DBSCAN**, **LOF** e auditoria de inconsistências e outliers por coluna. |
-| [`tests/test_unit_stats_metrics.py`](tests/test_unit_stats_metrics.py) | **Unitário** | Cálculo das medidas de tendência central, separatrizes, dispersão amostral e assimetria (incluindo casos limite $n=0$ e $n=1$) e funções de interpretação qualitativa. |
-| [`tests/test_unit_clustering.py`](tests/test_unit_clustering.py) | **Unitário** | Pré-processamento (times selecionados vs. 30 franquias), os **5 algoritmos** (*K-Means*, *Hierárquico*, *DBSCAN*, *GMM*, *Spectral*), comparação $K=2,3,4$, *Silhouette Score*, 6 perguntas NBA e gráficos padronizados. |
-| [`tests/test_integration_routes.py`](tests/test_integration_routes.py) | **Integração** | Testes *end-to-end* com `app.test_client()` nas 6 rotas (`/`, `/qualidade`, `/outliers`, `/descritiva`, `/projeto2`, `/teoria`), modos de simulação, algoritmos de clustering, requisições `GET`/`POST`, *fallback* defensivo e rota `404`. |
-
-### Como executar os testes:
+### Windows (PowerShell)
 ```powershell
-python -m unittest discover -s tests -v
+git clone https://github.com/JoaoVLSantos/NBAAnalytics.git
+cd NBAAnalytics
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python app.py
 ```
 
----
-
-## 💻 Instalação e Execução Local
-
-### 1. Clonar o repositório
+### Linux / macOS
 ```bash
 git clone https://github.com/JoaoVLSantos/NBAAnalytics.git
 cd NBAAnalytics
-```
-
-### 2. Criar e ativar o ambiente virtual
-```bash
-python -m venv venv
-```
-
-* **Windows (PowerShell)**:
-  ```powershell
-  .\venv\Scripts\Activate.ps1
-  ```
-* **Windows (CMD)**:
-  ```cmd
-  venv\Scripts\activate.bat
-  ```
-* **Linux / macOS**:
-  ```bash
-  source venv/bin/activate
-  ```
-
-### 3. Instalar as dependências
-```bash
-python -m pip install --upgrade pip
+python3 -m venv venv
+source venv/bin/activate
 pip install -r requirements.txt
-```
-
-### 4. Executar a aplicação
-```bash
 python app.py
 ```
-Aceda a **http://127.0.0.1:5000** no navegador.
+
+Acesse **http://127.0.0.1:5000** no navegador. Para alterar a porta: `$env:PORT = "8080"; python app.py` (PowerShell) ou `PORT=8080 python app.py` (Linux/macOS).
 
 ---
 
-## ☁️ Hospedagem na Vercel
+## Testes Automatizados
 
-A aplicação encontra-se publicada em produção na **Vercel**:
-* **URL de Produção:** [https://nba-analytics-sooty.vercel.app/](https://nba-analytics-sooty.vercel.app/)
+Execute toda a suíte com:
+```powershell
+.\venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+* **Resultado verificado na Etapa 8 (14/12/2026):** **49 testes aprovados**, `0` falhas, `0` erros e `0` ignorados, cobrindo pré-processamento, tolerância de escalas, métodos de missing (incluindo calibração multi-semente), detectores de outliers e comparação ECOD, estatística descritiva (com referência manual e guarda contra CV negativo), os 5 algoritmos e casos degenerados do Projeto 2, interpretações científicas, rotas HTTP e renderização KaTeX/UI/PT-BR.
 
-O projeto está configurado para execução **Serverless** através do arquivo [`vercel.json`](vercel.json). Qualquer novo `git push` para a branch `main` no GitHub atualiza automaticamente o deploy na Vercel.
+---
+
+## Metodologia, Limitações e Hospedagem
+
+* **Decisões metodológicas:** preservação das siglas oficiais da NBA associadas a rótulos em PT-BR; variância amostral (`ddof = 1`) e quartis lineares (tipo 7) na estatística descritiva vs. `StandardScaler` (`ddof = 0`) no clustering; seleção padrão de `BOS, LAL, GSW` editável nas Partes 1 e 2; hiperparâmetros unificados para DBSCAN (`ε = 1,8`, `minPts = 3`) entre páginas; seleção de destaque no comparativo condicionada a partições de cobertura 100%.
+* **Limitações relevantes:** ausência de métricas de ritmo (*pace*), eficiência por posse (*eFG%*, *TS%*, *ORtg*) e contexto tático externo (os clusters capturam volume estatístico observado no período `2025-10-21` a `2026-03-29`, não causalidade nem qualidade absoluta); `jamshidian_jalal_test` atua como aproximação computacional via imputação única EM + Hawkins + permutação Anderson-Darling (apresentando rejeição inflacionada em contagens discretas sob MCAR e baixa sensibilidade a deslocamentos puros de média); Partes 3 (`N = 30`) sofre dependência de amostra reduzida para modelos covariância `full` ($p = 107 > 30$).
+* **Vercel Serverless:** [vercel.json](vercel.json) publica `app.py` via `@vercel/python` com pacote de código + dados aproximado de **~1,34 MB** (excluindo `tests/`, `docs/` e ambientes virtuais via [.vercelignore](.vercelignore)).
+
+---
+
+## Referências Bibliográficas
+
+* **Missing Values:** Little (1988), *JASA* 83(404); Jamshidian & Jalal (2010), *Psychometrika* 75(4) & Hawkins (1981), *Technometrics* 23(1); Listing & Schlittgen (1998), *Biometrical Journal* 40(8); Fairclough (2002), Chapman & Hall/CRC.
+* **Outliers e Descritiva:** Tukey (1977) (*Exploratory Data Analysis*); Grubbs (1950); Iglewicz & Hoaglin (1993); Li et al. (2022) (*ECOD*, IEEE TKDE); Ramaswamy et al. (2000) (*K-NN*); Ester et al. (1996) (*DBSCAN*); Breunig et al. (2000) (*LOF*); Hyndman & Fan (1996); Bulmer (1979).
+* **Clustering e Métricas:** MacQueen (1967); Lloyd (1982); Arthur & Vassilvitskii (2007); Ward (1963); Dempster, Laird & Rubin (1977); Ng, Jordan & Weiss (2001); von Luxburg (2007); Rousseeuw (1987); Davies & Bouldin (1979); Caliński & Harabasz (1974); Hubert & Arabie (1985).
+* **Documentação de Auditoria (local / `.gitignore`):** relatórios detalhados, matriz acadêmica de requisitos, parecer final e evidências de navegador estão mantidos localmente em `docs/auditoria/`.

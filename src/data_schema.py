@@ -37,8 +37,9 @@ PCT_RELATIONS: dict[str, tuple[str, str]] = {
 PCT_VARS: tuple[str, ...] = ("W_PCT", "FG_PCT", "FG3_PCT", "FT_PCT")
 
 # Tolerância para validação de proporções contra razão num/den:
-# 0.006 cobre arredondamentos de 2 ou 3 casas decimais (ex.: 0.56 vs 42/75 = 0.560; erro máx real = 0.005).
-PCT_TOLERANCE = 0.006
+# Na base oficial da NBA (3 casas decimais), o erro teórico de arredondamento é <= 0.0005
+# (observado máximo 0.0005 em 2.238 linhas); 0.002 oferece margem conservadora sem mascarar erros maiores.
+PCT_TOLERANCE = 0.002
 
 # Papéis analíticos para documentação e prevenção de vazamento de dados (data leakage)
 ID_COLS: tuple[str, ...] = ("TEAM_ID", "GAME_ID")

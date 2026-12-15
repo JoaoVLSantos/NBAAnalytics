@@ -20,11 +20,10 @@ LISTING_SCHLITTGEN_GUIDE: dict[str, str] = {
     "reference": "Listing, J., & Schlittgen, R. (1998). Tests if dropouts are missed at random. Biometrical Journal, 40(8), 929–935.",
     "hypothesis": r"\(H_0: \mu(Y_k \mid R_j = 1) = \mu(Y_k \mid R_j = 0)\;\forall k \quad\text{vs.}\quad H_1: \text{Médias diferem em alguma } Y_k\)",
     "how_to_use": (
-        "Para uma variável alvo Y_j com ausências, cria-se o indicador binário M_j (1 = ausente, 0 = observado) "
-        "e compara-se cada variável auxiliar Y_k entre os dois grupos pelo teste t de Welch (sem assumir variâncias iguais), "
-        "aplicando correção de Bonferroni para múltiplos testes (p_adj = min(1, m · p_bruto)). "
-        "Como análise complementar não-paramétrica, reporta-se também o teste U de Mann-Whitney (que testa "
-        "dominância estocástica/distribuição — hipótese distinta do teste de médias)."
+        "Estratégia comparativa inspirada em Listing & Schlittgen (1998): para a variável alvo Y_j com ausências, cria-se o "
+        "indicador binário M_j (1 = ausente, 0 = observado) e comparam-se as variáveis auxiliares Y_k entre os dois subgrupos "
+        "pelo teste t de Welch (com correção de Bonferroni: p_adj = min(1, m · p_bruto)), acompanhado do teste U de "
+        "Mann-Whitney (que avalia dominância estocástica/distribuição, e não igualdade estrita de médias)."
     ),
     "why_use": (
         "Identifica exatamente quais variáveis observadas Y_k estão associadas à ausência de Y_j, orientando "

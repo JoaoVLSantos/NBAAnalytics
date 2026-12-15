@@ -110,7 +110,7 @@ def analyze_skewness_module(
     if abs(g1) >= 1.0 or rel_diff >= 0.25 or (n_low + n_high > 0 and abs(g1) >= 0.5):
         m_vs_md = (
             f"Com G₁ = {g1:.3f} e diferença |x̄ − Md| = {abs(diff_mm):.2f}, a mediana (Md = {md_v:.2f}) é mais resistente à cauda e aos {n_low + n_high} extremos, "
-            f"enquanto a média (x̄ = {mean_v:.2f}) preserva o somatório total de produção na temporada."
+            f"enquanto a média (x̄ = {mean_v:.2f}) preserva o somatório total de produção no período observado."
         )
     else:
         m_vs_md = (
@@ -148,6 +148,17 @@ def analyze_cv_validity(stats_dict: dict[str, Any], variable: str, scope_label: 
     std_v = raw.get("std")
     dr_v = raw.get("dr_iqr_median")
     unit = DATA_DICTIONARY.get(variable, {}).get("unit", "unidades")
+
+    if mean_v is not None and mean_v < 0:
+        return {
+            "status": "Inválido (média negativa)",
+            "classification": "Indefinida",
+            "validity_note": (
+                f"Média negativa (x̄ = {mean_v:.2f}) em {variable} ({scope_label}) viola o requisito de escala de razão "
+                "estritamente positiva; o CV não é reportado como medida válida de dispersão relativa."
+            ),
+            "context_note": "Avalie desvio padrão (s), Amplitude ou IQR / Amplitude sem dividir por média negativa.",
+        }
 
     if cv is None:
         return {

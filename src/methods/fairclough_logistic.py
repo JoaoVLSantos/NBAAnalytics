@@ -8,6 +8,7 @@ Regressão Logística de Fairclough para modelagem da probabilidade de ausência
 
 from __future__ import annotations
 
+import inspect
 import warnings
 
 import numpy as np
@@ -108,9 +109,15 @@ def fairclough_logistic_test(df: pd.DataFrame, target_col: str, predictor_cols: 
     if not valid_preds or len(df) < len(valid_preds) + 5:
         return _not_applicable(target_col, "amostra insuficiente frente ao número de preditores.")
 
+    lr_params = inspect.signature(LogisticRegression.__init__).parameters
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        clf = LogisticRegression(penalty=None, max_iter=1000)
+        if "alpha" in lr_params:
+            clf = LogisticRegression(alpha=0.0, max_iter=1000)
+        elif "penalty" in lr_params:
+            clf = LogisticRegression(penalty=None, max_iter=1000)
+        else:
+            clf = LogisticRegression(C=float("inf"), max_iter=1000)
         clf.fit(X_std, y)
 
     converged = bool(np.all(clf.n_iter_ < clf.max_iter))

@@ -126,6 +126,10 @@ class TestUiAndMath(unittest.TestCase):
         html_p3_deg = self.client.get("/projeto2/parte3?algorithm=dbscan&eps=1.8&min_samples=4").get_data(as_text=True)
         self.assertIn("Indefinido", html_p3_deg)
 
+        # Parte 2 DBSCAN preserva wrap responsivo no badge de quantis k-NN
+        html_p2_db = self.client.get("/projeto2/parte2?algo=dbscan&teams=BOS,LAL,GSW&eps=1.8&min_samples=3").get_data(as_text=True)
+        self.assertIn("badge badge-soft font-monospace text-wrap", html_p2_db)
+
         # Tabela de registros em /outliers preserva IDs brutos inteiros sem vírgula decimal nem espaços
         html_out = self.client.get("/outliers?scope=multivariate&team=ALL&method=ecod").get_data(as_text=True)
         self.assertIsNotNone(re.search(r'<td class="font-monospace">\s*\d{8,12}\s*</td>', html_out))

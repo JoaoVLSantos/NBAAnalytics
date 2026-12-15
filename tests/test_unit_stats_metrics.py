@@ -230,6 +230,23 @@ class TestUnitStatsMetrics(unittest.TestCase):
         self.assertIsNone(build_team_comparison_bar_figure({}, {}, [], "PTS", "mean"))
         self.assertIsNone(build_multi_var_profile_bar_figure({}, {}, [], tv))
 
+    def test_manual_textbook_reference_and_negative_mean_cv_guard(self) -> None:
+        # Conjunto manual clássico [2, 4, 4, 4, 5, 5, 7, 9]: média=5, s²=32/7, Q1=4, Q3=5.5
+        s_ref = pd.Series([2.0, 4.0, 4.0, 4.0, 5.0, 5.0, 7.0, 9.0])
+        st = calculate_univariate_stats(s_ref)
+        self.assertAlmostEqual(st["raw"]["mean"], 5.0, places=6)
+        self.assertAlmostEqual(st["raw"]["variance"], 32.0 / 7.0, places=6)
+        self.assertAlmostEqual(st["raw"]["std"], np.sqrt(32.0 / 7.0), places=6)
+        self.assertAlmostEqual(st["raw"]["q1"], 4.0, places=6)
+        self.assertAlmostEqual(st["raw"]["q3"], 5.5, places=6)
+        self.assertAlmostEqual(st["raw"]["iqr"], 1.5, places=6)
+        self.assertEqual(st["modes"], [4.0])
+
+        # Média negativa (viola escala de razão estritamente positiva) não deve retornar CV negativo
+        st_neg = calculate_univariate_stats(pd.Series([-10.0, -5.0, 0.0]))
+        self.assertIsNone(st_neg["cv_pct"])
+        self.assertTrue(any("Média negativa" in w for w in st_neg["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()

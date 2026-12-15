@@ -170,7 +170,7 @@ def build_guiding_questions(
         )
         q1_direct = "Os resultados identificam agrupamentos de franquias com médias próximas nas 7 variáveis selecionadas."
         q1_ev = cluster_teams_txt + (f"; {result.n_noise} não agrupada(s) (-1)." if result.n_noise > 0 else ".")
-        q1_ctx = "Equipes no mesmo grupo partilham perfis médios de temporada semelhantes, mas podem diferir em regularidade (CV%/IQR)."
+        q1_ctx = "Equipes no mesmo grupo partilham perfis médios semelhantes no período observado, mas podem diferir em regularidade (CV%/IQR)."
     else:
         t_rows = team_matrix.get("rows", [])
         dom_parts = []
@@ -184,7 +184,7 @@ def build_guiding_questions(
             dtv_note = f" Menor D_TV entre distribuições: {ms['team_a']} e {ms['team_b']} (D_TV = {ms['d_tv']:.4f})."
         q1_direct = "As equipes selecionadas distribuem suas observações equipe-partida em proporções distintas pelos clusters."
         q1_ev = "; ".join(dom_parts) + "." + dtv_note
-        q1_ctx = "Compartilhar registros no mesmo cluster não implica perfis idênticos em toda a temporada, pois cada time alterna padrões entre jogos."
+        q1_ctx = "Compartilhar registros no mesmo cluster não implica perfis idênticos em todo o período observado, pois cada time alterna padrões entre jogos."
 
     # Pergunta 2: Grupos ofensivamente semelhantes
     pts_l = leader_map.get("PTS")

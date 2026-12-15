@@ -65,7 +65,7 @@ def compute_zscore_reference_comparison(
     """
     ref_df = df if ref_mode == "league" else df[df[TEAM_COL].isin(teams)]
     ref_desc = (
-        "Liga completa (todas as observações equipe-partida da temporada)"
+        "Liga completa (todas as observações equipe-partida do período observado)"
         if ref_mode == "league"
         else f"Conjunto selecionado ({', '.join(teams)}; {len(ref_df)} observações equipe-partida)"
     )

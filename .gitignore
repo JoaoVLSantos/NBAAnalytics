@@ -7,3 +7,4 @@ venv/
 .vercel/
 .env
 .DS_Store
+docs/

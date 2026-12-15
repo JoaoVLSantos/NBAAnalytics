@@ -6,5 +6,6 @@ venv/
 .vscode/
 .git/
 tests/
+docs/
 .env
 .DS_Store

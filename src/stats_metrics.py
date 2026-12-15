@@ -151,7 +151,7 @@ def calculate_univariate_stats(series: pd.Series, *, iqr_k: float = 1.5) -> dict
 
     variance_raw = float(clean.var(ddof=1)) if n > 1 else None
     std_raw = float(clean.std(ddof=1)) if n > 1 else None
-    cv_raw = (std_raw / mean_raw) * 100.0 if (std_raw is not None and mean_raw != 0.0) else None
+    cv_raw = (std_raw / mean_raw) * 100.0 if (std_raw is not None and mean_raw > 0.0) else None
 
     skew_raw: float | None = None
     if n >= 3 and std_raw is not None and std_raw > 0.0:
@@ -181,6 +181,10 @@ def calculate_univariate_stats(series: pd.Series, *, iqr_k: float = 1.5) -> dict
         warnings_list.append("Distribuição constante (s = 0, IQR = 0): assimetria é indefinida.")
     if mean_raw == 0.0 and n > 1:
         warnings_list.append("Média igual a zero: Coeficiente de Variação (CV) é matematicamente indefinido.")
+    elif mean_raw < 0.0 and n > 1:
+        warnings_list.append(
+            "Média negativa: Coeficiente de Variação (CV) só é válido para escalas de razão estritamente positivas."
+        )
 
     raw_values = {
         "n": n,

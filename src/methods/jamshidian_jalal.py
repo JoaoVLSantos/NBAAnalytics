@@ -31,12 +31,12 @@ JAMSHIDIAN_TEST_GUIDE: dict[str, str] = {
         "(com p-valor por permutação) e testa a normalidade/homocedasticidade conjunta de Hawkins."
     ),
     "why_use": (
-        "Supera limitações do Teste de Little ao detectar violações de MCAR na estrutura de covariâncias/dispersão "
-        "mesmo quando as médias são iguais, além de possuir vertente não-paramétrica para desvios de normalidade. "
-        "Como o procedimento de Hawkins centraliza cada padrão em sua própria média (X_ij − X̄_i), não detecta "
-        "sozinho mecanismos MAR de deslocamento puro de média, e empates em contagens discretas (BLK, STL) ou "
-        "padrões pequenos (n_g ≥ 6) podem elevar a variabilidade da imputação única; deve ser interpretado em "
-        "conjunto com Little, Listing-Schlittgen e Fairclough."
+        "Aproximação metodológica inspirada em Jamshidian & Jalal (2010): supera limitações de testes baseados apenas em média "
+        "ao investigar heterogeneidade de dispersão/covariâncias entre padrões. Limitações: por utilizar imputação condicional "
+        "única (seed 42) e permutação direta sobre os escores de Hawkins (sem reamostragem bootstrap integral do algoritmo EM "
+        "como no pacote original MissMech), contagens discretas assimétricas (ex.: BLK, STL) podem apresentar taxa de rejeição "
+        "inflacionada sob MCAR (~33% em simulação) e baixo poder quando MAR atua somente em deslocamento de média; interprete "
+        "sempre em conjunto com Little, Listing-Schlittgen e Fairclough."
     ),
 }
 
