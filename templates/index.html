@@ -121,6 +121,55 @@
     </div>
 </section>
 
+<!-- ================= ACESSO RÁPIDO AOS PROJETOS ================= -->
+<section class="row g-4 mb-5 fade-in" aria-label="Módulos do NBA Analytics">
+    <div class="col-12 col-lg-4">
+        <div class="glass-card h-100 d-flex flex-column justify-content-between">
+            <div>
+                <span class="badge badge-soft mb-2">Projeto 1</span>
+                <h2 class="h5 mb-2">Análise Exploratória &amp; Qualidade</h2>
+                <p class="text-secondary small">
+                    Auditoria de integridade e valores ausentes, detecção univariada e multivariada de outliers e estatística descritiva detalhada das equipes.
+                </p>
+            </div>
+            <div class="d-flex flex-wrap gap-2 mt-2">
+                <a href="{{ url_for('qualidade') }}" class="btn btn-sm badge-soft">Qualidade</a>
+                <a href="{{ url_for('outliers') }}" class="btn btn-sm badge-soft">Outliers</a>
+                <a href="{{ url_for('descritiva') }}" class="btn btn-sm badge-soft">Descritiva</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-lg-4">
+        <div class="glass-card h-100 d-flex flex-column justify-content-between">
+            <div>
+                <span class="badge badge-soft mb-2">Projeto 2</span>
+                <h2 class="h5 mb-2">Descoberta de Padrões (Clustering)</h2>
+                <p class="text-secondary small">
+                    Agrupamento de partidas e das 30 franquias via K-Means, Hierárquico, DBSCAN, GMM e Spectral Clustering com avaliação de Silhouette e ARI.
+                </p>
+            </div>
+            <a href="{{ url_for('projeto2') }}" class="btn btn-sm badge-soft py-2 mt-2">
+                <i class="bi bi-diagram-3 me-1 text-accent"></i>Explorar Projeto 2
+            </a>
+        </div>
+    </div>
+    <div class="col-12 col-lg-4">
+        <div class="glass-card h-100 d-flex flex-column justify-content-between" style="border-color: rgba(249, 115, 22, 0.35);">
+            <div>
+                <span class="badge badge-accent mb-2">Novo · Projeto 3</span>
+                <h2 class="h5 mb-2">Seleção de Atributos (Feature Selection)</h2>
+                <p class="text-secondary small">
+                    Relatório interativo com <strong>7 técnicas obrigatórias</strong> (Pearson, Spearman, Significância OLS HC3, VIF, Mutual Information, Random Forest e LASSO),
+                    Ranking Híbrido configurável, prevenção de <em>Data Leakage</em> e 12 diagnósticos para <strong>30 equipes</strong> e <strong>18 alvos quantitativos</strong>.
+                </p>
+            </div>
+            <a href="{{ url_for('projeto3_overview') }}" class="btn btn-accent btn-sm py-2 mt-2" id="home-btn-projeto3">
+                <i class="bi bi-funnel me-1"></i>Acessar Projeto 3
+            </a>
+        </div>
+    </div>
+</section>
+
 <!-- ================= PRÉ-VISUALIZAÇÃO (BRUTO) ================= -->
 <section class="glass-card mb-5 fade-in" aria-labelledby="raw-preview-title">
     <div class="d-flex justify-content-between align-items-center mb-3">

@@ -1,0 +1,321 @@
+{% extends "base.html" %}
+
+{% block title %}Projeto 3 · Ranking Híbrido &amp; Comparação{% endblock %}
+
+{% block content %}
+<header class="page-header fade-in">
+    <span class="eyebrow"><i class="bi bi-trophy"></i> Projeto 3 · Consolidação Híbrida, Concordância &amp; Estabilidade</span>
+    <h1 class="page-title">Ranking Híbrido — {{ fs_state.team }} / {{ fs_state.target }}</h1>
+    <p class="page-subtitle">
+        Consolida posições sobre o universo comum \(\mathcal{U}\) via média de postos:
+        \(\bar{R}_j = \frac{\sum_m w_m r_{jm}}{\sum_m w_m}\), preservando os rankings originais e separando concordância, estabilidade e avaliação Ridge.
+    </p>
+</header>
+
+{% set form_action = url_for('projeto3_hibrido') %}
+{% set show_fs_controls = true %}
+{% set show_topk_bar = true %}
+{% set show_scope_notice = true %}
+{% include "projeto3/_controls.html" %}
+
+<!-- Seletor interativo dos 7 métodos (VIF desmarcado por padrão) -->
+<section class="glass-card mb-4 fade-in" aria-label="Seleção de métodos participantes no Ranking Híbrido">
+    <form method="get" action="{{ url_for('projeto3_hibrido') }}" id="p3-hybrid-methods-form">
+        <input type="hidden" name="team" value="{{ fs_state.team }}"><input type="hidden" name="target" value="{{ fs_state.target }}">
+        <input type="hidden" name="scope" value="{{ fs_state.scope }}"><input type="hidden" name="tf" value="{{ fs_state.temporal_transform }}">
+        <input type="hidden" name="pool" value="{{ fs_state.feature_pool }}"><input type="hidden" name="top_k" value="{{ fs_state.top_k_str }}">
+        {% if fs_state.align_common_dates %}<input type="hidden" name="align_common" value="1">{% endif %}
+
+        <h2 class="h6 mb-2"><i class="bi bi-check2-square me-1 text-accent"></i>Métodos Participantes do Ranking Híbrido</h2>
+        <div class="d-flex flex-wrap gap-3 mb-2 small">
+            {% for m_key, m_lbl in method_labels.items() %}
+            {% if m_key == 'vif' %}
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="p3-hyb-include-vif" name="include_vif" value="1"
+                       {% if fs_state.include_vif %}checked{% endif %}>
+                <label class="form-check-label text-warning" for="p3-hyb-include-vif">{{ m_lbl }} (Opcional · Menor Redundância)</label>
+            </div>
+            {% else %}
+            <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="p3-hyb-m-{{ m_key }}" name="methods" value="{{ m_key }}"
+                       {% if m_key in fs_state.selected_methods %}checked{% endif %}>
+                <label class="form-check-label" for="p3-hyb-m-{{ m_key }}">{{ m_lbl }}</label>
+            </div>
+            {% endif %}
+            {% endfor %}
+        </div>
+        <div id="p3-hyb-vif-notice" class="p3-callout-warn small mb-2" {% if not fs_state.include_vif %}hidden{% endif %}>
+            <strong>Atenção ao incluir VIF:</strong> o Ranking Híbrido passa a combinar relevância para <code>{{ fs_state.target }}</code> com
+            <em>menor multicolinearidade entre preditores</em>. O VIF não mede importância preditiva para o alvo.
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <button type="submit" class="btn btn-accent btn-sm" id="p3-hyb-recalc-btn"><i class="bi bi-trophy me-1"></i>Atualizar Ranking Híbrido</button>
+            <button type="submit" name="run_stability" value="1" class="btn btn-sm badge-soft py-1 px-3" id="p3-btn-run-stability">
+                <i class="bi bi-activity me-1 text-accent"></i>Executar Estabilidade (3 Folds)
+            </button>
+            <button type="submit" name="run_selection_eval" value="1" class="btn btn-sm badge-soft py-1 px-3" id="p3-btn-run-eval">
+                <i class="bi bi-graph-up me-1 text-accent"></i>Avaliar Top 3/5/10 vs. Baselines (Ridge)
+            </button>
+        </div>
+    </form>
+</section>
+
+<!-- Resumo executivo dos estados -->
+<section class="row g-3 mb-4 fade-in">
+    {% set hkpis = [
+        ('Status Híbrido', hybrid.status | upper),
+        ('Solicitados', (hybrid.requested_methods | length) | p3_num(0)),
+        ('Ativos em U', (hybrid.participating_methods | length) | p3_num(0)),
+        ('Discriminativos', (hybrid.participating_methods | length - hybrid.non_discriminative_methods | length) | p3_num(0)),
+        ('Universo Comum U', (hybrid.common_universe | length) | p3_num(0)),
+        ('Não Comparáveis', (hybrid.non_comparable_attributes | length) | p3_num(0))
+    ] %}
+    {% for lbl, val in hkpis %}
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="glass-card kpi-card h-100">
+            <div class="kpi-value">{{ val }}</div>
+            <div class="kpi-label">{{ lbl }}</div>
+        </div>
+    </div>
+    {% endfor %}
+</section>
+
+<!-- Alertas explícitos (no_consensus, indisponíveis, LASSO=0, empates de corte) -->
+{% if hybrid.unavailable_methods or hybrid.non_discriminative_methods or not hybrid.has_discriminative_signal %}
+<div class="p3-callout-warn small mb-4 fade-in" role="alert">
+    {% if not hybrid.has_discriminative_signal %}
+    <p class="mb-1 fw-bold text-danger"><i class="bi bi-exclamation-octagon me-1"></i>Ausência de consenso discriminativo: nenhum método ativo discriminou atributos (Top K efetivo = 0).</p>
+    {% endif %}
+    {% if hybrid.unavailable_methods %}
+    <p class="mb-1"><strong>Métodos indisponíveis omitidos sem posto artificial:</strong>
+        {% for u in hybrid.unavailable_methods %}<code>{{ u.method }}</code> ({{ u.reason }}){% if not loop.last %}; {% endif %}{% endfor %}
+    </p>
+    {% endif %}
+    {% if hybrid.non_discriminative_methods %}
+    <p class="mb-0"><strong>Métodos totalmente empatados (contribuição neutra em U):</strong>
+        {% for nd in hybrid.non_discriminative_methods %}<code>{{ nd.method }}</code> — {{ nd.reason }}{% if not loop.last %}; {% endif %}{% endfor %}
+    </p>
+    {% endif %}
+</div>
+{% endif %}
+
+<!-- Interpretação crítica central -->
+<section class="glass-card mb-4 fade-in">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <h2 class="h5 mb-0">1. Síntese Crítica e Força de Sinal Observada</h2>
+        <span class="badge badge-accent">{{ interp.signal_strength_classification }}</span>
+    </div>
+    <p class="fw-semibold mb-2">{{ interp.headline }}</p>
+    {% if interp.key_findings %}
+    <ul class="small text-secondary mb-2 ps-3">{% for kf in interp.key_findings %}<li>{{ kf }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% if interp.caution_flags %}
+    <div class="p3-callout-warn small mt-2">
+        <strong>Ressalvas prioritárias:</strong>
+        <ul class="mb-0 mt-1 ps-3">{% for cf in interp.caution_flags %}<li>{{ cf }}</li>{% endfor %}</ul>
+    </div>
+    {% endif %}
+</section>
+
+<!-- Tabela comparativa de postos no universo comum U -->
+{% if hybrid.full_ranking %}
+<section class="glass-card mb-4 fade-in">
+    <h2 class="h5 mb-2">2. Tabela Comparativa de Postos em \(\mathcal{U}\) e Ranking Híbrido</h2>
+    {% if hybrid.agreement.get('boundary_tie_warnings') %}
+    <p class="small text-warning mb-2">
+        <i class="bi bi-info-circle me-1"></i>Empates detectados no ponto de corte em métodos individuais (ex.: <code>{{ hybrid.agreement.get('boundary_tie_warnings', {}).keys() | list | join(', ') }}</code>); ordem determinística usada apenas para exibição.
+    </p>
+    {% endif %}
+    <div class="table-responsive">
+        <table class="table table-glass table-sm small mb-0" id="p3-hybrid-table" data-p3-topk-table="1">
+            <thead>
+                <tr>
+                    <th>Posto Híb.</th><th>Atributo</th><th>Posto Médio \(\bar{R}\)</th><th>DP Postos</th>
+                    {% for m in hybrid.participating_methods %}<th>{{ method_labels.get(m, m) }}</th>{% endfor %}
+                    <th>Consenso Top 5</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for e in hybrid.full_ranking %}
+                {% set pos = loop.index %}
+                {% set hide_init = (fs_state.display_top_k is not none) and (pos > fs_state.display_top_k or not hybrid.has_discriminative_signal) %}
+                <tr data-rank-pos="{{ pos }}" data-effective-selected="{{ '1' if hybrid.has_discriminative_signal else '0' }}" class="{% if hide_init %}p3-topk-hidden{% endif %}">
+                    <td class="fw-bold">#{{ e.rank | p3_num(1) }}</td>
+                    <td><code>{{ e.feature }}</code> <span class="text-secondary small">({{ e.label }})</span></td>
+                    <td class="fw-bold text-accent">{{ e.mean_rank | p3_num(3) }}</td>
+                    <td>{{ e.rank_dispersion | p3_num(2) }}</td>
+                    {% for m in hybrid.participating_methods %}
+                    <td>
+                        {{ e.individual_ranks.get(m) | p3_num(1) }}
+                        {% if e.special_states.get(m) == 'zeroed_lasso' %}<span class="badge badge-soft ms-1">L1=0</span>{% endif %}
+                    </td>
+                    {% endfor %}
+                    <td>{{ e.top_k_consensus.get('top_5', 0) }}/{{ e.methods_count }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+
+<!-- Gráficos Híbridos -->
+{% if bar_chart or heatmap_chart %}
+<section class="row g-4 mb-4 fade-in">
+    {% if bar_chart %}
+    <div class="col-12 col-xl-6"><div class="glass-card h-100"><div id="p3-hyb-bar-chart" class="chart-box"></div></div></div>
+    {% endif %}
+    {% if heatmap_chart %}
+    <div class="col-12 col-xl-6"><div class="glass-card h-100"><div id="p3-hyb-heat-chart" class="chart-box"></div></div></div>
+    {% endif %}
+</section>
+{% endif %}
+
+<!-- Atributos não comparáveis e justificativas individuais -->
+{% if hybrid.non_comparable_attributes %}
+<section class="glass-card mb-4 fade-in">
+    <h2 class="h5 mb-2">3. Atributos Fora do Universo Comum \(\mathcal{U}\) (Não Comparáveis)</h2>
+    <div class="table-responsive">
+        <table class="table table-glass table-sm small mb-0">
+            <thead><tr><th>Atributo</th><th>Ausente em</th><th>Motivo por Método</th></tr></thead>
+            <tbody>
+                {% for nc in hybrid.non_comparable_attributes %}
+                <tr>
+                    <td><code>{{ nc.feature }}</code></td>
+                    <td>{{ nc.missing_in_methods | join(', ') }}</td>
+                    <td class="text-secondary">{% for mm, mr in nc.reasons.items() %}<code>{{ mm }}</code>: {{ mr }}{% if not loop.last %}; {% endif %}{% endfor %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+
+<!-- Concordância entre métodos (distinta de estabilidade e utilidade preditiva) -->
+{% if hybrid.applicable and hybrid.agreement %}
+{% set ags = hybrid.agreement.get('summary', {}) %}
+<section class="glass-card mb-4 fade-in">
+    <h2 class="h5 mb-1">4. Concordância entre Métodos em \(\mathcal{U}\)</h2>
+    <p class="small text-secondary mb-3">
+        Mede consistência entre técnicas no desenvolvimento (<strong>distinta de estabilidade temporal e de desempenho preditivo fora da amostra</strong>):
+        Spearman médio \(\bar{\rho} = \) <strong>{{ ags.get('mean_spearman') | p3_num(3) }}</strong> ·
+        Kendall \(\bar{\tau}_b = \) <strong>{{ ags.get('mean_kendall_tau_b') | p3_num(3) }}</strong> ·
+        Jaccard Top 5 médio = <strong>{{ ags.get('mean_jaccard_top_5') | p3_num(3) }}</strong>
+        {% if ags.get('n_undefined_corr_pairs', 0) > 0 %}· <strong>{{ ags.get('n_undefined_corr_pairs') }}</strong> par(es) indefinido(s) por ranking constante{% endif %}.
+    </p>
+    <div class="row g-4">
+        {% if agree_sp_chart %}<div class="col-12 col-xl-6"><div id="p3-agree-sp-chart" class="chart-box"></div></div>{% endif %}
+        {% if agree_jac_chart %}<div class="col-12 col-xl-6"><div id="p3-agree-jac-chart" class="chart-box"></div></div>{% endif %}
+    </div>
+</section>
+{% endif %}
+
+<!-- Painéis sob demanda: Estabilidade Temporal & Avaliação Ridge Intra-Fold -->
+{% if stability %}
+<section class="glass-card mb-4 fade-in" id="p3-stability-section">
+    <h2 class="h5 mb-1">5. Estabilidade Temporal nos 3 Treinos Expansivos</h2>
+    <p class="small text-secondary mb-2">{{ stability.overlap_disclaimer }}</p>
+    {% if stability.hybrid_stability.get('applicable') %}
+    {% set hs = stability.hybrid_stability %}
+    <p class="small mb-3">
+        Spearman inter-folds = <strong>{{ hs.get('mean_spearman') | p3_num(3) }}</strong> ·
+        Jaccard Top 3 = <strong>{{ hs.get('mean_jaccard_top_3') | p3_num(3) }}</strong> ·
+        Jaccard Top 5 = <strong>{{ hs.get('mean_jaccard_top_5') | p3_num(3) }}</strong> ·
+        Jaccard Top 10 = <strong>{{ hs.get('mean_jaccard_top_10') | p3_num(3) }}</strong>.
+    </p>
+    {% if stab_chart %}<div id="p3-stab-folds-chart" class="chart-box mb-3"></div>{% endif %}
+    {% endif %}
+    {% if stability.eligibility_changes %}
+    <div class="p3-callout-info small">
+        <strong>Mudanças de elegibilidade entre folds:</strong>
+        {% for ec in stability.eligibility_changes %}
+            <code>{{ ec.method }}</code> (
+            {%- for ch in ec.changes_vs_fold_1 -%}
+                Fold {{ ch.fold }}: {% if ch.added %}+[{{ ch.added | join(', ') }}]{% endif %}{% if ch.removed %} −[{{ ch.removed | join(', ') }}]{% endif %}{% if not loop.last %}, {% endif %}
+            {%- endfor -%}
+            ){% if not loop.last %}; {% endif %}
+        {% endfor %}
+    </div>
+    {% endif %}
+</section>
+{% endif %}
+
+{% if selection_eval %}
+<section class="glass-card mb-4 fade-in" id="p3-selection-eval-section">
+    <h2 class="h5 mb-1">6. Avaliação Comparativa nos Folds de Desenvolvimento ({{ selection_eval.estimator_name }})</h2>
+    <p class="small text-secondary mb-3">
+        Seleção recalculada estritamente dentro de cada fold (teste reservado permanece travado e intocado).
+        Melhoria relativa padronizada: \(100 \times (\text{MAE}_{\text{baseline}} - \text{MAE}_{\text{modelo}}) / \text{MAE}_{\text{baseline}}\).
+    </p>
+    <div class="table-responsive mb-3">
+        <table class="table table-glass table-sm small mb-0">
+            <thead>
+                <tr><th>Conjunto</th><th>p Médio</th><th>MAE Médio Val.</th><th>RMSE Médio Val.</th><th>R² Médio Val.</th><th>Melhoria MAE Médio (%)</th><th>Média Melhorias p/ Fold (%)</th></tr>
+            </thead>
+            <tbody>
+                {% set cs = selection_eval.comparable_summary %}
+                <tr><td>Baseline Média Histórica</td><td>0</td><td>{{ cs.baseline_mean_train.mean_eval_mae | p3_num(3) }}</td><td>{{ cs.baseline_mean_train.mean_eval_rmse | p3_num(3) }}</td><td>—</td><td>0,00</td><td>0,00</td></tr>
+                <tr><td>Baseline Último Valor (t−1)</td><td>1</td><td>{{ cs.baseline_last_observed.mean_eval_mae | p3_num(3) }}</td><td>{{ cs.baseline_last_observed.mean_eval_rmse | p3_num(3) }}</td><td>—</td><td>—</td><td>—</td></tr>
+                {% for k, lbl in [('full', 'Completo Elegível'), ('top_3', 'Top 3 Intra-Fold'), ('top_5', 'Top 5 Intra-Fold'), ('top_10', 'Top 10 Intra-Fold')] %}
+                {% set s = cs.get(k, {}) %}
+                <tr>
+                    <td class="fw-semibold">{{ lbl }}</td>
+                    <td>{{ s.get('mean_effective_n_features') | p3_num(1) }}</td>
+                    <td>{{ s.get('mean_eval_mae') | p3_num(3) }}</td>
+                    <td>{{ s.get('mean_eval_rmse') | p3_num(3) }}</td>
+                    <td>{{ s.get('mean_eval_r2') | p3_num(3) }}</td>
+                    <td class="fw-bold">{{ (s.get('rel_improvement_over_mean_mae_pct') | p3_num(2)) ~ ' %' if s.get('rel_improvement_over_mean_mae_pct') is not none else '—' }}</td>
+                    <td class="text-secondary">{{ (s.get('mean_rel_improvement_mae_pct') | p3_num(2)) ~ ' %' if s.get('mean_rel_improvement_mae_pct') is not none else '—' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% if eval_chart %}<div id="p3-eval-ridge-chart" class="chart-box"></div>{% endif %}
+</section>
+{% endif %}
+
+<!-- Justificativas detalhadas por atributo + Guardas contra falácias -->
+{% if interp.attribute_justifications %}
+<section class="glass-card mb-4 fade-in">
+    <h2 class="h5 mb-2">7. Justificativas Científicas por Atributo</h2>
+    <div class="table-responsive">
+        <table class="table table-glass table-sm small mb-0">
+            <thead><tr><th>Posto</th><th>Atributo</th><th>Métodos Favoráveis</th><th>Métodos Desfavoráveis / LASSO=0</th><th>Limitações Observadas</th></tr></thead>
+            <tbody>
+                {% for d in interp.attribute_justifications %}
+                <tr>
+                    <td>#{{ d.aggregated_rank | p3_num(1) }}</td>
+                    <td><code>{{ d.feature }}</code></td>
+                    <td class="text-secondary">{{ d.favorable_methods | join('; ') if d.favorable_methods else 'Nenhum destaque' }}</td>
+                    <td class="text-secondary">{{ d.unfavorable_methods | join('; ') if d.unfavorable_methods else '—' }}</td>
+                    <td class="text-secondary">{{ d.limitations | join(' · ') if d.limitations else 'Sem alerta crítico isolado' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+
+<section class="glass-card fade-in">
+    <h2 class="h5 mb-2">8. Guardas Metodológicas contra Falácias Interpretativas</h2>
+    <ul class="small text-secondary mb-0 ps-3">
+        {% for fg in fallacy_guards %}<li>{{ fg }}</li>{% endfor %}
+    </ul>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    {% if bar_chart %}renderPlotlyChart("p3-hyb-bar-chart", {{ bar_chart | safe }});{% endif %}
+    {% if heatmap_chart %}renderPlotlyChart("p3-hyb-heat-chart", {{ heatmap_chart | safe }});{% endif %}
+    {% if agree_sp_chart %}renderPlotlyChart("p3-agree-sp-chart", {{ agree_sp_chart | safe }});{% endif %}
+    {% if agree_jac_chart %}renderPlotlyChart("p3-agree-jac-chart", {{ agree_jac_chart | safe }});{% endif %}
+    {% if stab_chart %}renderPlotlyChart("p3-stab-folds-chart", {{ stab_chart | safe }});{% endif %}
+    {% if eval_chart %}renderPlotlyChart("p3-eval-ridge-chart", {{ eval_chart | safe }});{% endif %}
+});
+</script>
+{% endblock %}

@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+
+{% block title %}Projeto 3 · Fundamentação Teórica{% endblock %}
+
+{% block content %}
+<header class="page-header fade-in">
+    <span class="eyebrow"><i class="bi bi-journal-richtext"></i> Projeto 3 · Fundamentação Teórica (Feature Selection)</span>
+    <h1 class="page-title">Fundamentação Teórica — 7 Métodos, Ranking Híbrido &amp; Data Leakage</h1>
+    <p class="page-subtitle">
+        Formulações matemáticas, pressupostos, regras de desempate, limitações, distinção frente a PCA e referências bibliográficas verificáveis.
+    </p>
+</header>
+
+{% set form_action = url_for('projeto3_teoria') %}
+{% set show_fs_controls = false %}
+{% set show_scope_notice = false %}
+{% include "projeto3/_controls.html" %}
+
+<!-- 1. Taxonomia -->
+<section class="glass-card mb-4 fade-in">
+    <h2 class="h4 mb-2">1. Taxonomia de Seleção de Atributos</h2>
+    <div class="table-responsive">
+        <table class="table table-glass table-sm small mb-0">
+            <thead><tr><th>Categoria</th><th>Métodos no Sistema</th><th>Mecanismo</th><th>Vantagens e Cuidados</th></tr></thead>
+            <tbody>
+                {% for tx in theory.taxonomy %}
+                <tr><td class="fw-semibold">{{ tx.category }}</td><td>{{ tx.methods }}</td><td class="text-secondary">{{ tx.mechanism }}</td><td class="text-secondary">{{ tx.pros_cons }}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- 2. Fórmulas e pressupostos dos 7 métodos -->
+<section class="mb-4 fade-in">
+    <h2 class="h4 mb-3">2. Formulação Matemática dos 7 Métodos Obrigatórios</h2>
+    <div class="row g-3">
+        {% for m in theory.methods %}
+        <div class="col-12 col-lg-6">
+            <div class="glass-card h-100 d-flex flex-column justify-content-between">
+                <div>
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h3 class="h6 fw-bold mb-0">{{ m.name }}</h3>
+                        <span class="badge badge-soft">{{ m.taxonomy }}</span>
+                    </div>
+                    <div class="math-block mb-3">{{ m.formula }}</div>
+                    <p class="small text-secondary mb-1"><strong class="text-light">Pressupostos:</strong> {{ m.assumptions }}</p>
+                    <p class="small text-secondary mb-1"><strong class="text-light">Critério de Ranking &amp; Corte:</strong> {{ m.ranking_criterion }}</p>
+                    <p class="small text-secondary mb-2"><strong class="text-light">Limitações:</strong> {{ m.limitations }}</p>
+                </div>
+                <a class="btn btn-sm badge-soft align-self-start"
+                   href="{{ url_for('projeto3_metodo', method_slug=method_slugs[m.id]) }}{{ fs_qs }}">
+                    <i class="bi bi-arrow-right-circle me-1 text-accent"></i>Abrir na Prática
+                </a>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+
+<!-- 3. Ranking Híbrido, Estabilidade e Prevenção de Leakage -->
+<section class="row g-4 mb-4 fade-in">
+    <div class="col-12 col-lg-6">
+        <div class="glass-card h-100">
+            <h2 class="h5 mb-2">3. Ranking Híbrido e Estabilidade Temporal</h2>
+            <div class="math-block mb-3">{{ theory.hybrid_and_stability.hybrid_formula }}</div>
+            <p class="small text-secondary mb-2">{{ theory.hybrid_and_stability.special_cases }}</p>
+            <p class="small text-secondary mb-0">{{ theory.hybrid_and_stability.agreement_vs_stability }}</p>
+        </div>
+    </div>
+    <div class="col-12 col-lg-6">
+        <div class="glass-card h-100">
+            <h2 class="h5 mb-2">4. Prevenção de Data Leakage e Protocolo Temporal</h2>
+            <p class="small text-secondary mb-2">{{ theory.leakage_and_temporal.scopes }}</p>
+            <p class="small text-secondary mb-2">{{ theory.leakage_and_temporal.validation_protocol }}</p>
+            <strong class="small d-block mb-1 text-warning">Guardas contra Falácias:</strong>
+            <ul class="small text-secondary mb-0 ps-3">
+                {% for g in fallacy_guards[:4] %}<li>{{ g }}</li>{% endfor %}
+            </ul>
+        </div>
+    </div>
+</section>
+
+<!-- 5. FS vs PCA -->
+<section class="glass-card mb-4 fade-in">
+    <h2 class="h5 mb-2">5. Feature Selection vs. PCA (Redução de Dimensionalidade)</h2>
+    <div class="table-responsive">
+        <table class="table table-glass table-sm small mb-0">
+            <thead><tr><th>Aspecto</th><th>Feature Selection</th><th>PCA (Projeto 2)</th></tr></thead>
+            <tbody>
+                {% for fp in theory.fs_vs_pca %}
+                <tr><td class="fw-semibold">{{ fp.aspect }}</td><td>{{ fp.feature_selection }}</td><td class="text-secondary">{{ fp.pca }}</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- 6. Referências Verificáveis -->
+<section class="glass-card fade-in">
+    <h2 class="h5 mb-2">6. Referências Bibliográficas Verificáveis</h2>
+    <ul class="small text-secondary mb-0 ps-3">
+        {% for ref in theory.references %}<li class="mb-1">{{ ref.citation }}</li>{% endfor %}
+    </ul>
+</section>
+{% endblock %}

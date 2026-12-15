@@ -1,0 +1,263 @@
+{% extends "base.html" %}
+
+{% block title %}Projeto 3 · {{ meta.title }}{% endblock %}
+
+{% block content %}
+<header class="page-header fade-in">
+    <span class="eyebrow"><i class="bi bi-cpu"></i> {{ meta.eyebrow }}</span>
+    <h1 class="page-title">{{ meta.title }} — {{ fs_state.team }} / {{ fs_state.target }}</h1>
+    <p class="page-subtitle">{{ meta.objective }}</p>
+</header>
+
+{% set form_action = url_for('projeto3_metodo', method_slug=meta.slug) %}
+{% set show_fs_controls = true %}
+{% set show_topk_bar = true %}
+{% set show_scope_notice = true %}
+{% include "projeto3/_controls.html" %}
+
+<!-- 1. Formulação Matemática (KaTeX) + 2/3 Config & Indicadores Amostrais -->
+<section class="glass-card mb-4 fade-in">
+    <h2 class="h5 mb-2">1. Formulação Matemática e Indicadores Amostrais</h2>
+    <div class="math-block mb-3">{{ meta.formula }}</div>
+    <div class="row g-3">
+        {% set n_eval = result.evaluated_universe | length %}
+        {% set n_sel = result.full_ranking | selectattr('selection_status', 'equalto', 'selected') | list | length %}
+        {% set kpis = [
+            ('Status', result.status | upper),
+            ('Observações (dev)', result.effective_config.get('n_obs', prep.splits.dev_indices | length) | p3_num(0)),
+            ('Avaliados no Recorte', n_eval | p3_num(0)),
+            ('Destacados / Selecionados', n_sel | p3_num(0)),
+            ('Excluídos Estruturais', (result.excluded_attributes | length) | p3_num(0)),
+            ('Universo', 'Parcimonioso' if fs_state.feature_pool == 'parsimonious' else 'Amplo')
+        ] %}
+        {% for lbl, val in kpis %}
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="p-2 rounded-3 text-center h-100" style="background: rgba(255,255,255,0.03); border: 1px solid var(--border);">
+                <div class="fw-bold text-accent">{{ val }}</div>
+                <div class="small text-secondary">{{ lbl }}</div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+
+{% if not result.applicable %}
+<div class="alert alert-danger mb-4 fade-in" role="alert" id="p3-method-unavailable-alert">
+    <strong><i class="bi bi-x-octagon me-1"></i>Procedimento principal indisponível neste recorte:</strong>
+    {{ result.unavailability_reason or 'Configuração estrutural ou amostral inviável.' }}
+</div>
+{% endif %}
+
+{% if result.warnings %}
+<section class="p3-callout-warn small mb-4 fade-in" aria-label="Advertências do método">
+    <strong class="text-warning"><i class="bi bi-exclamation-triangle me-1"></i>Advertências Metodológicas:</strong>
+    <ul class="mb-0 mt-1 ps-3 text-secondary">
+        {% for w in result.warnings %}<li>{{ w }}</li>{% endfor %}
+    </ul>
+</section>
+{% endif %}
+
+<!-- 4 & 5. Ranking Completo + Recorte Top 3/5/10 -->
+{% if result.full_ranking %}
+<section class="glass-card mb-4 fade-in" aria-labelledby="p3-ranking-title">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <h2 class="h5 mb-0" id="p3-ranking-title">2. Ranking Completo e Subconjuntos Top 3 / Top 5 / Top 10</h2>
+        <div class="small text-secondary">
+            Top 3 efetivos: <strong>{{ result.top_k(3) | length }}</strong> ·
+            Top 5: <strong>{{ result.top_k(5) | length }}</strong> ·
+            Top 10: <strong>{{ result.top_k(10) | length }}</strong>
+        </div>
+    </div>
+
+    {% if meta.method == 'lasso' and result.interpretation_evidence.get('all_coefficients_zeroed') %}
+    <div class="p3-callout-warn small mb-3">
+        Todos os coeficientes LASSO foram zerados sob \(\alpha\) ótimo; o Top \(K\) efetivo contém <strong>0 atributos</strong> sem preenchimento artificial.
+        A tabela abaixo preserva todo o universo avaliado com estado <code>zeroed_lasso</code>.
+    </div>
+    {% endif %}
+
+    <div class="table-responsive">
+        <table class="table table-glass table-sm small mb-0" id="p3-method-ranking-table" data-p3-topk-table="1">
+            <thead>
+                <tr>
+                    <th>Posto</th><th>Atributo</th><th>Nome &amp; Unidade</th>
+                    <th>{{ meta.metric_header }}</th>
+                    {% if meta.method in ('pearson', 'spearman', 'significance') %}<th>p-valor bruto</th>{% endif %}
+                    {% if meta.method == 'significance' %}<th>p_BH</th><th>p_Holm</th>{% endif %}
+                    {% if meta.method == 'random_forest' and fs_state.compute_permutation %}<th>Perm. ΔMAE</th>{% endif %}
+                    <th>Estado</th><th>Recorte</th>
+                </tr>
+            </thead>
+            {% set dir_labels = {
+                'positiva_forte': 'positiva forte',
+                'positiva_moderada': 'positiva moderada',
+                'positiva_fraca': 'positiva fraca',
+                'negativa_forte': 'negativa forte',
+                'negativa_moderada': 'negativa moderada',
+                'negativa_fraca': 'negativa fraca',
+                'sem_relacao_significativa': 'sem relação significativa',
+                'significativa_positiva': 'significativa positiva',
+                'significativa_negativa': 'significativa negativa',
+                'apenas_nominal': 'apenas nominal',
+                'nao_significativa': 'não significativa',
+                'mi_nula': 'MI nula',
+                'nao_direcional_positiva': 'não direcional (≥ 0)',
+                'mdi_nula': 'MDI nula',
+                'importancia_nao_negativa': 'importância (≥ 0)',
+                'positiva': 'positiva (L1)',
+                'negativa': 'negativa (L1)',
+                'zerado_l1': 'zerado (L1)',
+                'multicolinearidade_moderada': 'multicolinearidade moderada',
+                'multicolinearidade_elevada': 'multicolinearidade elevada',
+                'identidade_matematica_exata': 'identidade matemática exata',
+                'singularidade_numerica': 'singularidade numérica'
+            } %}
+            <tbody>
+                {% for e in result.full_ranking %}
+                {% set pos = loop.index %}
+                {% set eff_sel = '0' if (meta.method == 'lasso' and e.selection_status == 'zeroed_lasso') else '1' %}
+                {% set hide_init = (fs_state.display_top_k is not none) and (pos > fs_state.display_top_k or eff_sel == '0') %}
+                <tr data-rank-pos="{{ pos }}" data-effective-selected="{{ eff_sel }}" class="{% if hide_init %}p3-topk-hidden{% endif %}">
+                    <td class="fw-bold">#{{ e.rank | p3_num(1) }}</td>
+                    <td><code>{{ e.feature }}</code></td>
+                    <td class="text-secondary">{{ e.label }} <span class="opacity-75">({{ e.unit }})</span></td>
+                    <td class="fw-semibold">
+                        {% if meta.method == 'vif' and e.extra.get('vif_is_infinite') %}∞
+                        {% elif meta.method in ('pearson', 'spearman', 'lasso') %}{{ e.signed_value | p3_num(4) }}
+                        {% elif meta.method == 'significance' %}{{ e.extra.get('beta_std_x') | p3_num(4) }}
+                        {% else %}{{ e.score | p3_num(4) }}{% endif %}
+                    </td>
+                    {% if meta.method in ('pearson', 'spearman', 'significance') %}<td>{{ e.p_raw | p3_pval }}</td>{% endif %}
+                    {% if meta.method == 'significance' %}<td>{{ e.p_adj | p3_pval }}</td><td>{{ e.p_adj_secondary | p3_pval }}</td>{% endif %}
+                    {% if meta.method == 'random_forest' and fs_state.compute_permutation %}<td>{{ e.extra.get('perm_importance_mean') | p3_num(4) }}</td>{% endif %}
+                    <td>
+                        <span class="badge {% if e.selection_status == 'selected' %}p3-status-disponivel{% elif e.selection_status == 'flagged_redundant' %}p3-status-parcial{% else %}badge-soft{% endif %}">
+                            {{ e.selection_status }}
+                        </span>
+                        {% if e.direction_class %}
+                        <span class="d-block text-secondary mt-1" style="font-size: 0.72rem;">{{ dir_labels.get(e.direction_class, e.direction_class | replace('_', ' ')) }}</span>
+                        {% endif %}
+                    </td>
+                    <td class="small">
+                        {% if e.in_top_3 %}<span class="badge badge-accent">Top 3</span>
+                        {% elif e.in_top_5 %}<span class="badge badge-soft">Top 5</span>
+                        {% elif e.in_top_10 %}<span class="badge badge-soft">Top 10</span>
+                        {% else %}—{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div id="p3-empty-topk-msg" class="p3-callout-info small mt-2"
+         {% if not (meta.method == 'lasso' and result.interpretation_evidence.get('all_coefficients_zeroed') and fs_state.display_top_k) %}hidden{% endif %}>
+        <i class="bi bi-info-circle me-1"></i>Nenhum atributo efetivamente selecionado no recorte Top {{ fs_state.display_top_k or 'K' }}; selecione <strong>Todos</strong> para inspecionar todos os coeficientes zerados (<code>0,0</code>).
+    </div>
+</section>
+{% endif %}
+
+<!-- 6. Gráficos Plotly -->
+{% if primary_chart or companion_chart %}
+<section class="row g-4 mb-4 fade-in">
+    {% if primary_chart %}
+    <div class="col-12 {% if companion_chart %}col-xl-6{% endif %}">
+        <div class="glass-card h-100">
+            <h2 class="h6 mb-2">3a. Visualização Principal do Ranking</h2>
+            <div id="p3-method-primary-chart" class="chart-box"></div>
+        </div>
+    </div>
+    {% endif %}
+    {% if companion_chart %}
+    <div class="col-12 {% if primary_chart %}col-xl-6{% endif %}">
+        <div class="glass-card h-100">
+            <h2 class="h6 mb-2">3b. {{ meta.companion_title }}</h2>
+            <div id="p3-method-companion-chart" class="chart-box"></div>
+        </div>
+    </div>
+    {% endif %}
+</section>
+{% endif %}
+
+<!-- Painel específico da técnica (OLS SEs, VIF pré/pós, MI k-NN, RF folds, LASSO α) -->
+{% include "projeto3/_method_specific_panels.html" %}
+
+<!-- 7 & 8. Tabela de Critérios Matemáticos e Excluídos -->
+<section class="row g-4 mb-4 fade-in">
+    <div class="col-12 col-lg-6">
+        <div class="glass-card h-100">
+            <h2 class="h5 mb-2">4. Critérios Matemáticos Internos</h2>
+            <div class="table-responsive">
+                <table class="table table-glass table-sm small mb-0">
+                    <thead><tr><th>Critério</th><th>Regra</th><th>Detalhamento</th></tr></thead>
+                    <tbody>
+                        {% for c in result.criteria_table %}
+                        <tr><td class="fw-semibold">{{ c.criterion }}</td><td><code>{{ c.rule }}</code></td><td class="text-secondary">{{ c.detail }}</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-lg-6">
+        <div class="glass-card h-100">
+            <h2 class="h5 mb-2">5. Atributos Excluídos ou Podados ({{ result.excluded_attributes | length }})</h2>
+            {% if result.excluded_attributes %}
+            <div class="table-responsive">
+                <table class="table table-glass table-sm small mb-0">
+                    <thead><tr><th>Atributo</th><th>Estágio</th><th>Motivo</th></tr></thead>
+                    <tbody>
+                        {% for ex in result.excluded_attributes %}
+                        <tr><td><code>{{ ex.feature }}</code></td><td><span class="badge badge-soft">{{ ex.stage }}</span></td><td class="text-secondary">{{ ex.reason }}</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <p class="small text-secondary mb-0">Nenhuma exclusão adicional registrada neste recorte.</p>
+            {% endif %}
+        </div>
+    </div>
+</section>
+
+<!-- 9 & 10. Interpretação Crítica e Limitações Científicas -->
+<section class="glass-card fade-in" aria-label="Interpretação e limitações científicas">
+    <h2 class="h5 mb-2">6. Interpretação Crítica dos Resultados e Limitações Científicas</h2>
+    {% if result.applicable %}
+    {% set ev = result.interpretation_evidence %}
+    <div class="p3-callout-info small mb-3" id="p3-method-interpretation-summary">
+        {% if meta.method == 'pearson' %}
+            <strong>Síntese da Relação Linear ({{ fs_state.team }} / {{ fs_state.target }}):</strong>
+            Positiva forte: <code>{{ ev.get('strong_positive_features', []) | join(', ') or 'nenhuma' }}</code> ·
+            Negativa forte: <code>{{ ev.get('strong_negative_features', []) | join(', ') or 'nenhuma' }}</code> ·
+            Ausência de relação linear significativa (\(p_{\text{nominal}} \ge {{ ev.get('alpha', 0.05) }}\)): <strong>{{ ev.get('non_significant_features', []) | length }}</strong> atributo(s).
+        {% elif meta.method == 'spearman' %}
+            <strong>Síntese Monotônica vs. Linear:</strong> {{ ev.get('n_nominal_significant', 0) }} atributo(s) com \(p_{\text{nominal}} &lt; {{ ev.get('alpha', 0.05) }}\). {{ ev.get('pearson_comparison_note', '') }}
+        {% elif meta.method == 'significance' %}
+            {% set rs = ev.get('regression_summary', {}) %}
+            <strong>Síntese Condicional (OLS HC3):</strong> {{ rs.get('n_significant_hc3_bh', 0) }} atributo(s) significativo(s) após correção BH (FDR) e {{ rs.get('n_significant_hc3_holm', 0) }} após Holm (FWER), para \(df_{\text{res}} = {{ rs.get('df_res', '—') }}\).
+        {% elif meta.method == 'vif' %}
+            <strong>Síntese de Multicolinearidade:</strong> Pré-tratamento com <strong>{{ ev.get('n_vif_infinite_pre', 0) }}</strong> atributo(s) em \(\text{VIF} = \infty\); pós-poda estrutural mínima registra <strong>{{ ev.get('n_vif_gt_10', 0) }}</strong> com \(\text{VIF} &gt; 10\) e <strong>{{ ev.get('n_vif_gt_5', 0) }}</strong> com \(\text{VIF} &gt; 5\).
+        {% elif meta.method == 'mutual_information' %}
+            <strong>Síntese Informacional (nats):</strong> {{ result.evaluated_universe | length }} avaliados; {{ ev.get('n_zero_mi', 0) }} com \(I(X;Y) = 0{,}0\) (podendo incluir truncamento de estimativas negativas). {{ ev.get('mi_zero_truncation_note', '') }}
+        {% elif meta.method == 'random_forest' %}
+            {% set rf_above = result.full_ranking | selectattr('selection_status', 'equalto', 'selected') | list | length %}
+            <strong>Síntese Random Forest (MDI):</strong> {{ rf_above }} atributo(s) acima do limiar uniforme \(1/p\) (soma MDI = <code>{{ ev.get('importance_sum') | p3_num(4) }}</code>). Importância no treino não comprova utilidade preditiva fora da amostra.
+        {% elif meta.method == 'lasso' %}
+            <strong>Síntese Regularização L1 (LASSO):</strong> \(\alpha = {{ ev.get('alpha_selected') | p3_num(4) }}\); <strong>{{ ev.get('n_selected', 0) }}</strong> atributo(s) não nulo(s) selecionado(s) e <strong>{{ ev.get('n_zeroed', 0) }}</strong> zerado(s) sem irrelevância universal comprovada.
+        {% endif %}
+    </div>
+    {% endif %}
+    <ul class="small text-secondary mb-0 ps-3">
+        {% for lim in result.limitations %}<li class="mb-1">{{ lim }}</li>{% endfor %}
+    </ul>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    {% if primary_chart %}renderPlotlyChart("p3-method-primary-chart", {{ primary_chart | safe }});{% endif %}
+    {% if companion_chart %}renderPlotlyChart("p3-method-companion-chart", {{ companion_chart | safe }});{% endif %}
+});
+</script>
+{% endblock %}

@@ -1,0 +1,168 @@
+{% extends "base.html" %}
+
+{% block title %}Projeto 3 · Preparação dos Atributos{% endblock %}
+
+{% block content %}
+<header class="page-header fade-in">
+    <span class="eyebrow"><i class="bi bi-sliders"></i> Projeto 3 · Preparação &amp; Prevenção de Data Leakage</span>
+    <h1 class="page-title">Preparação dos Atributos — {{ fs_state.team }} / {{ fs_state.target }}</h1>
+    <p class="page-subtitle">{{ prep.scope_notice }}</p>
+</header>
+
+{% set form_action = url_for('projeto3_preparacao') %}
+{% set show_fs_controls = true %}
+{% set show_scope_notice = true %}
+{% include "projeto3/_controls.html" %}
+
+{% set sp = prep.splits %}
+<section class="row g-3 mb-4 fade-in" aria-label="Resumo da preparação da equipe">
+    {% set kpis = [
+        ('bi-database', 'Partidas Originais Equipe', sp.n_raw | p3_num(0)),
+        ('bi-scissors', 'Perdas Estruturais (Hist.)', (sp.n_dropped_structural + prep.ambiguous_intraday_dropped) | p3_num(0)),
+        ('bi-check2-all', 'Observações Úteis', sp.n_usable | p3_num(0)),
+        ('bi-layers', 'Desenvolvimento (80%)', (sp.dev_indices | length) | p3_num(0)),
+        ('bi-lock', 'Teste Travado (20%)', (sp.test_indices | length) | p3_num(0)),
+        ('bi-funnel', 'Preditores Elegíveis', (prep.eligible_features | length) | p3_num(0))
+    ] %}
+    {% for icon, lbl, val in kpis %}
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="glass-card kpi-card h-100">
+            <i class="bi {{ icon }} kpi-icon"></i>
+            <div class="kpi-value">{{ val }}</div>
+            <div class="kpi-label">{{ lbl }}</div>
+        </div>
+    </div>
+    {% endfor %}
+</section>
+
+{% if prep.warnings %}
+<section class="glass-card mb-4 fade-in" aria-label="Advertências da preparação">
+    <h2 class="h6 text-warning mb-2"><i class="bi bi-shield-exclamation me-1"></i>Advertências de Integridade Temporal &amp; Redundância</h2>
+    <ul class="small text-secondary mb-0 ps-3">
+        {% for w in prep.warnings %}<li>{{ w }}</li>{% endfor %}
+    </ul>
+</section>
+{% endif %}
+
+{% if timeline_chart %}
+<section class="glass-card mb-4 fade-in" aria-label="Visualização cronológica das partições">
+    <h2 class="h5 mb-1">1. Particionamento Cronológico Sem Vazamento</h2>
+    <p class="small text-secondary mb-2">
+        Arredondamento <code>{{ sp.rounding_rule }}</code> para reserva de 20% no teste final (sem expor nenhuma métrica ou ranking sobre o conjunto de teste).
+    </p>
+    <div id="p3-prep-timeline" class="chart-box"></div>
+</section>
+{% endif %}
+
+<!-- Folds expansivos e viabilidade estrutural -->
+<section class="glass-card mb-4 fade-in" aria-label="Folds expansivos e viabilidade estrutural">
+    <h2 class="h5 mb-2">2. Divisões Expansivas (Desenvolvimento) e Viabilidade Estrutural OLS</h2>
+    <div class="table-responsive">
+        <table class="table table-glass table-sm small mb-0">
+            <thead>
+                <tr>
+                    <th>Recorte</th><th>Treino / Validação</th><th>Datas Treino</th><th>Datas Validação</th>
+                    <th>Posto [1, X] (Pré → Pós)</th><th>df_res Pós</th><th>κ Pós</th><th>Status OLS</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if sp.dev_viability %}
+                {% set v = sp.dev_viability %}
+                <tr>
+                    <td><strong>Desenvolvimento Completo</strong></td>
+                    <td>{{ v.n_rows }} / —</td>
+                    <td>{{ sp.dev_date_range[0] if sp.dev_date_range else '—' }} a {{ sp.dev_date_range[1] if sp.dev_date_range else '—' }}</td>
+                    <td>—</td>
+                    <td>{{ v.rank_with_intercept }}/{{ v.expected_full_rank }} → {{ v.post_pruning_rank }}/{{ (v.post_pruning_features | length) + 1 }}</td>
+                    <td>{{ v.post_pruning_df_res }}</td>
+                    <td>{{ v.post_pruning_condition_number | p3_num(2) }}</td>
+                    <td><span class="badge {% if v.post_pruning_ols_viable %}p3-status-disponivel{% else %}p3-status-indisp{% endif %}">{{ 'Viável' if v.post_pruning_ols_viable else 'Inviável' }}</span></td>
+                </tr>
+                {% endif %}
+                {% for fs in sp.folds %}
+                {% set fv = fs.viability %}
+                <tr>
+                    <td>Fold {{ fs.fold }}</td>
+                    <td>{{ fs.n_train }} / {{ fs.n_val }}</td>
+                    <td>{{ fs.train_date_range[0] }} a {{ fs.train_date_range[1] }}</td>
+                    <td>{{ fs.val_date_range[0] }} a {{ fs.val_date_range[1] }}</td>
+                    <td>{% if fv %}{{ fv.rank_with_intercept }}/{{ fv.expected_full_rank }} → {{ fv.post_pruning_rank }}/{{ (fv.post_pruning_features | length) + 1 }}{% else %}—{% endif %}</td>
+                    <td>{{ fv.post_pruning_df_res if fv else '—' }}</td>
+                    <td>{{ fv.post_pruning_condition_number | p3_num(2) if fv else '—' }}</td>
+                    <td>{% if fv %}<span class="badge {% if fv.post_pruning_ols_viable %}p3-status-disponivel{% else %}p3-status-indisp{% endif %}">{{ 'Viável' if fv.post_pruning_ols_viable else 'Inviável' }}</span>{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- Amostra X e y + Origem Temporal -->
+{% if sample_preview %}
+<section class="glass-card mb-4 fade-in" aria-label="Amostra de X, y e origem temporal">
+    <h2 class="h5 mb-1">3. Exemplos de \(X\) e \(y\) com Origem Temporal Causal (Amostra de Desenvolvimento)</h2>
+    <p class="small text-secondary mb-3">
+        Mostra as primeiras {{ sample_preview.rows | length }} partidas úteis do desenvolvimento (exibindo até 8 de {{ sample_preview.total_p }} atributos elegíveis).
+    </p>
+    <div class="table-responsive">
+        <table class="table table-glass table-sm small mb-0">
+            <thead>
+                <tr>
+                    <th>GAME_ID</th><th>Data Alvo \(t\)</th><th>Origem Temporal dos Preditores</th>
+                    <th>Alvo {{ fs_state.target }}</th>
+                    {% for c in sample_preview.cols %}<th>{{ c }}</th>{% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in sample_preview.rows %}
+                <tr>
+                    <td class="font-monospace">{{ row.game_id }}</td>
+                    <td>{{ row.target_date }}</td>
+                    <td class="small text-secondary">{{ row.source_origin }}</td>
+                    <td class="fw-bold text-accent">{{ row.target_val | p3_num(2) }}</td>
+                    {% for xv in row.x_vals %}<td>{{ xv | p3_num(2) }}</td>{% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+
+<!-- Funil de Elegibilidade e Exclusões -->
+<section class="glass-card fade-in" aria-label="Funil de elegibilidade dos atributos">
+    <h2 class="h5 mb-2">4. Funil de Elegibilidade, Sinalizações de Redundância e Exclusões</h2>
+    <div class="table-responsive">
+        <table class="table table-glass table-sm small mb-0">
+            <thead>
+                <tr><th>Atributo</th><th>Tipo &amp; Unidade</th><th>Disponibilidade</th><th>Estágio no Funil</th><th>Motivo / Regra Aplicada</th></tr>
+            </thead>
+            <tbody>
+                {% for rec in prep.attribute_funnel %}
+                <tr>
+                    <td><code>{{ rec.name }}</code></td>
+                    <td>{{ rec.stat_type }} <span class="text-secondary">({{ rec.unit }})</span></td>
+                    <td><span class="badge badge-soft">{{ rec.temporal_availability }}</span></td>
+                    <td>
+                        <span class="badge {% if rec.excluded_structurally %}p3-status-indisp{% elif rec.redundancy_flagged %}p3-status-parcial{% else %}p3-status-disponivel{% endif %}">
+                            {{ rec.funnel_stage }}
+                        </span>
+                    </td>
+                    <td class="text-secondary">{{ rec.reason }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+{% if timeline_chart %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    renderPlotlyChart("p3-prep-timeline", {{ timeline_chart | safe }});
+});
+</script>
+{% endif %}
+{% endblock %}

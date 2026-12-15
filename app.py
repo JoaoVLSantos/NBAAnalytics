@@ -14,6 +14,7 @@ import numpy as np
 from flask import Flask, render_template
 
 from routes import register_all_routes
+from routes.p3_helpers import format_ptbr, format_pval
 from src.config import BASE_DIR, SECRET_KEY
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s | %(name)s | %(message)s")
@@ -41,6 +42,8 @@ def create_app() -> Flask:
     )
     flask_app.config["SECRET_KEY"] = SECRET_KEY
     flask_app.jinja_env.filters["num"] = format_number
+    flask_app.jinja_env.filters["p3_num"] = format_ptbr
+    flask_app.jinja_env.filters["p3_pval"] = format_pval
 
     register_all_routes(flask_app)
 

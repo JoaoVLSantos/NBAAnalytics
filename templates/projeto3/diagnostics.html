@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+
+{% block title %}Projeto 3 · Diagnósticos &amp; Estabilidade{% endblock %}
+
+{% block content %}
+<header class="page-header fade-in">
+    <span class="eyebrow"><i class="bi bi-shield-check"></i> Projeto 3 · Os 12 Diagnósticos Obrigatórios</span>
+    <h1 class="page-title">Diagnósticos Estruturais &amp; Estabilidade — {{ fs_state.team }} / {{ fs_state.target }}</h1>
+    <p class="page-subtitle">
+        Auditoria completa de multicolinearidade, redundância, <em>Data Leakage</em>, sobreajuste, irrelevância, variabilidade, outliers,
+        dados ausentes, assimetria, instabilidade, escalas e viés de seleção no conjunto de desenvolvimento.
+    </p>
+</header>
+
+{% set form_action = url_for('projeto3_diagnosticos') %}
+{% set show_fs_controls = true %}
+{% set show_scope_notice = true %}
+{% include "projeto3/_controls.html" %}
+
+<!-- Controle de carregamento básico vs avançado sob demanda -->
+<section class="glass-card mb-4 fade-in">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <h2 class="h6 mb-1">Modo de Execução Diagnóstica</h2>
+            <p class="small text-secondary mb-0">
+                <strong>Modo Básico</strong> executa os diagnósticos estruturais, estatísticos e de redundância sem disparar RF/LASSO/estabilidade multi-fold.
+                <strong>Modo Avançado</strong> consolida todos os 12 diagnósticos sob demanda (pode levar alguns segundos).
+            </p>
+        </div>
+        <form method="get" action="{{ url_for('projeto3_diagnosticos') }}">
+            <input type="hidden" name="team" value="{{ fs_state.team }}"><input type="hidden" name="target" value="{{ fs_state.target }}">
+            <input type="hidden" name="scope" value="{{ fs_state.scope }}"><input type="hidden" name="tf" value="{{ fs_state.temporal_transform }}">
+            <input type="hidden" name="pool" value="{{ fs_state.feature_pool }}"><input type="hidden" name="top_k" value="{{ fs_state.top_k_str }}">
+            <input type="hidden" name="diag_mode" value="{{ 'basic' if advanced_mode else 'advanced' }}">
+            <button type="submit" class="btn btn-sm {% if advanced_mode %}badge-soft py-2 px-3{% else %}btn-accent{% endif %}" id="p3-diag-mode-btn">
+                <i class="bi bi-lightning-charge me-1"></i>
+                {{ 'Voltar ao Modo Básico Rápido' if advanced_mode else 'Executar Diagnósticos Avançados Completos (12/12 + 3 Folds)' }}
+            </button>
+        </form>
+    </div>
+</section>
+
+<!-- 1. Diagnósticos Básicos e Estruturais (#1, #2, #3, #5, #6, #7, #8, #9, #11) -->
+<section class="mb-4 fade-in" aria-label="Diagnósticos básicos e estruturais">
+    <h2 class="h5 mb-3">1. Diagnósticos Estruturais, Redundância e Escala</h2>
+    <div class="row g-3">
+        {% for d in bundle.items if d.number not in (4, 10, 12) %}
+        <div class="col-12 col-md-6 col-xl-4">
+            <div class="p3-diag-card d-flex flex-column justify-content-between">
+                <div>
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                        <strong class="small">#{{ d.number }} · {{ d.name }}</strong>
+                        <span class="badge {% if d.status == 'disponivel' %}p3-status-disponivel{% elif 'parcial' in d.status %}p3-status-parcial{% else %}p3-status-indisp{% endif %}">{{ d.status }}</span>
+                    </div>
+                    <p class="small text-secondary mb-2">{{ d.description }}</p>
+                    <p class="small mb-1"><strong>Critério:</strong> <span class="text-secondary">{{ d.mathematical_criterion }}</span></p>
+                    <p class="small mb-1"><strong>Afetados ({{ d.affected_attributes | length }}):</strong>
+                        <span class="text-secondary">{{ d.affected_attributes[:6] | join(', ') if d.affected_attributes else 'Nenhum atributo sinalizado' }}{% if d.affected_attributes | length > 6 %}…{% endif %}</span>
+                    </p>
+                    <p class="small mb-1"><strong>Tratamento:</strong> <span class="text-secondary">{{ d.treatment }}</span></p>
+                </div>
+                <div class="small text-secondary pt-2 mt-2 border-top" style="border-color: var(--border) !important;">
+                    <strong>Limitação:</strong> {{ d.limitations[0] if d.limitations else '—' }}
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+
+<!-- 2. Diagnósticos Avançados / Temporais (#4 Overfitting, #10 Instabilidade, #12 Viés de Seleção) -->
+<section class="mb-4 fade-in" aria-label="Diagnósticos avançados e temporais">
+    <h2 class="h5 mb-3">2. Diagnósticos Avançados, Temporais e Viés Amostral (#4, #10 e #12)</h2>
+    <div class="row g-3">
+        {% for d in bundle.items if d.number in (4, 10, 12) %}
+        <div class="col-12 col-lg-4">
+            <div class="p3-diag-card d-flex flex-column justify-content-between">
+                <div>
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                        <strong class="small">#{{ d.number }} · {{ d.name }}</strong>
+                        <span class="badge {% if d.status == 'disponivel' %}p3-status-disponivel{% elif 'parcial' in d.status %}p3-status-parcial{% else %}badge-soft{% endif %}">{{ d.status }}</span>
+                    </div>
+                    <p class="small text-secondary mb-2">{{ d.description }}</p>
+                    <p class="small mb-1"><strong>Critério:</strong> <span class="text-secondary">{{ d.mathematical_criterion }}</span></p>
+                    <p class="small mb-1"><strong>Tratamento:</strong> <span class="text-secondary">{{ d.treatment }}</span></p>
+                </div>
+                <div class="small text-secondary pt-2 mt-2 border-top" style="border-color: var(--border) !important;">
+                    <strong>Limitação:</strong> {{ d.limitations[0] if d.limitations else '—' }}
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>
+
+<!-- Auditoria Matemática Contemporânea (Escopo A) quando aplicável -->
+{% set c_audit = bundle.get(2).observed_result.get('contemporaneous_target_audit', {}) %}
+{% if c_audit.get('applicable') %}
+<section class="p3-callout-warn small mb-4 fade-in">
+    <strong class="text-warning"><i class="bi bi-calculator me-1"></i>Auditoria Matemática Contemporânea (Escopo A — Alvo {{ c_audit.target }}):</strong>
+    Reconstruidores bloqueados: <code>{{ c_audit.blocked_reconstructors | join(', ') }}</code>.
+    {% if c_audit.remaining_contemporaneous_relations %}
+    Relação remanescente identificada: <code>{{ c_audit.remaining_contemporaneous_relations[0].relation }}</code>.
+    {% endif %}
+</section>
+{% endif %}
+
+<!-- Visualizações diagnósticas -->
+<section class="row g-4 mb-4 fade-in">
+    {% if corr_chart %}<div class="col-12 col-xl-6"><div class="glass-card h-100"><div id="p3-diag-corr-chart" class="chart-box"></div></div></div>{% endif %}
+    {% if vif_chart %}<div class="col-12 col-xl-6"><div class="glass-card h-100"><div id="p3-diag-vif-chart" class="chart-box"></div></div></div>{% endif %}
+    {% if skew_chart %}<div class="col-12 {% if stab_chart %}col-xl-6{% endif %}"><div class="glass-card h-100"><div id="p3-diag-skew-chart" class="chart-box"></div></div></div>{% endif %}
+    {% if stab_chart %}<div class="col-12 col-xl-6"><div class="glass-card h-100"><div id="p3-diag-stab-chart" class="chart-box"></div></div></div>{% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    {% if corr_chart %}renderPlotlyChart("p3-diag-corr-chart", {{ corr_chart | safe }});{% endif %}
+    {% if vif_chart %}renderPlotlyChart("p3-diag-vif-chart", {{ vif_chart | safe }});{% endif %}
+    {% if skew_chart %}renderPlotlyChart("p3-diag-skew-chart", {{ skew_chart | safe }});{% endif %}
+    {% if stab_chart %}renderPlotlyChart("p3-diag-stab-chart", {{ stab_chart | safe }});{% endif %}
+});
+</script>
+{% endblock %}

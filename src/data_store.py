@@ -9,7 +9,10 @@ em ambientes serverless como a Vercel e facilitando testes isolados).
 
 from __future__ import annotations
 
+from dataclasses import replace
 from functools import lru_cache
+import hashlib
+import json
 
 import pandas as pd
 
@@ -26,6 +29,13 @@ from src.data_prep import (
 from src.outlier_detection import summarize_columns_inconsistencies_and_outliers
 from src.outlier_service import run_scope_analysis
 from src.descriptive_service import build_descriptive_bundle
+from src.feature_selection import (
+    AnalysisConfig,
+    P3_QUANTITATIVE_TARGETS,
+    PreparedFeatureSelectionData,
+    build_analysis_config,
+    prepare_feature_selection_data,
+)
 
 
 @lru_cache(maxsize=1)
@@ -143,3 +153,120 @@ def get_cached_descriptive_bundle(
         zscore_mode=zscore_mode,
         iqr_k=iqr_k,
     )
+
+
+@lru_cache(maxsize=1)
+def get_dataset_signature() -> str:
+    """Identidade determinística (SHA-256 parcial) do dataset tratado em disco."""
+    if PROCESSED_PATH.exists():
+        digest = hashlib.sha256(PROCESSED_PATH.read_bytes()).hexdigest()
+        return digest[:16]
+    df = get_clean_df()
+    return f"mem-{len(df)}x{len(df.columns)}"
+
+
+@lru_cache(maxsize=1)
+def get_fs_targets() -> list[str]:
+    """Lista ordenada dos 18 alvos quantitativos disponíveis para o Projeto 3."""
+    df = get_clean_df()
+    return [col for col in P3_QUANTITATIVE_TARGETS if col in df.columns]
+
+
+def _team_raw_games_signature(df: pd.DataFrame, team: str) -> str:
+    """Assinatura das partidas da equipe para invalidar cache se linhas mudarem."""
+    sub = df.loc[df[TEAM_COL] == team, ["GAME_DATE", "GAME_ID"]].copy()
+    sub = sub.sort_values(["GAME_DATE", "GAME_ID"], kind="mergesort")
+    payload = "|".join(f"{d}:{g}" for d, g in zip(sub["GAME_DATE"].astype(str), sub["GAME_ID"].astype(str)))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:16]
+
+
+@lru_cache(maxsize=32)
+def _cached_fs_prepared_inner(
+    dataset_signature: str,
+    methodology_version: str,
+    team: str,
+    target: str,
+    scope: str,
+    temporal_transform: str,
+    feature_pool: str,
+    align_common_dates: bool,
+    test_ratio_key: float,
+    n_expanding_splits: int,
+    val_block_size: int,
+    min_train_obs: int,
+    min_ols_df_res: int,
+    method: str | None,
+    hyperparams_json: str,
+    random_state: int,
+    raw_game_ids_signature: str,
+) -> PreparedFeatureSelectionData:
+    """Executa preparação em cache sem incluir parâmetros puramente visuais como `display_top_k`."""
+    df = get_clean_df()
+    cfg = build_analysis_config(
+        team=team,
+        target=target,
+        scope=scope,
+        temporal_transform=temporal_transform,
+        feature_pool=feature_pool,
+        align_common_dates=align_common_dates,
+        available_teams=get_teams(),
+        test_ratio=test_ratio_key,
+        n_expanding_splits=n_expanding_splits,
+        val_block_size=val_block_size,
+        min_train_obs=min_train_obs,
+        min_ols_df_res=min_ols_df_res,
+        hyperparams=json.loads(hyperparams_json) if hyperparams_json else {},
+        random_state=random_state,
+    )
+    if method is not None or methodology_version != cfg.methodology_version:
+        cfg = replace(cfg, method=method, methodology_version=methodology_version)
+    return prepare_feature_selection_data(df, cfg, dataset_signature=dataset_signature)
+
+
+def get_cached_fs_prepared(
+    config: AnalysisConfig | None = None,
+    *,
+    team: str = "BOS",
+    target: str = "PTS",
+    scope: str = "temporal",
+    temporal_transform: str | None = None,
+    feature_pool: str = "parsimonious",
+    align_common_dates: bool = False,
+    display_top_k: int | None = None,
+) -> PreparedFeatureSelectionData:
+    """
+    Devolve `PreparedFeatureSelectionData` via cache limitado por chave analítica
+    (excluindo `display_top_k`), sempre retornando cópia profunda isolada contra mutação.
+    """
+    resolved = (
+        config
+        if config is not None
+        else build_analysis_config(
+            team=team,
+            target=target,
+            scope=scope,
+            temporal_transform=temporal_transform,
+            feature_pool=feature_pool,
+            align_common_dates=align_common_dates,
+            available_teams=get_teams(),
+            display_top_k=display_top_k,
+        )
+    )
+    df = get_clean_df()
+    ds_sig = get_dataset_signature()
+    raw_gids_sig = _team_raw_games_signature(df, resolved.team)
+    cache_key = resolved.analytical_cache_key(ds_sig, raw_gids_sig)
+
+    cached = _cached_fs_prepared_inner(*cache_key)
+    isolated = cached.copy()
+    if resolved.display_top_k != isolated.requested_config.display_top_k:
+        isolated = replace(
+            isolated,
+            requested_config=replace(isolated.requested_config, display_top_k=resolved.display_top_k),
+            effective_config=replace(isolated.effective_config, display_top_k=resolved.display_top_k),
+        )
+    return isolated
+
+
+get_cached_fs_prepared.cache_info = _cached_fs_prepared_inner.cache_info  # type: ignore[attr-defined]
+get_cached_fs_prepared.cache_clear = _cached_fs_prepared_inner.cache_clear  # type: ignore[attr-defined]

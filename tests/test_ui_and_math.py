@@ -46,10 +46,11 @@ class TestUiAndMath(unittest.TestCase):
         self.assertNotIn("MathJax", html)
         self.assertNotIn("mathjax", html)
 
-        # Barra principal preserva exatamente 3 nós raiz: Início, Projeto 1 e Projeto 2
+        # Barra principal preserva exatamente 4 nós raiz: Início, Projeto 1, Projeto 2 e Projeto 3
         self.assertIn('id="nav-index"', html)
         self.assertIn('id="nav-projeto1"', html)
         self.assertIn('id="nav-projeto2"', html)
+        self.assertIn('id="nav-projeto3"', html)
         self.assertIn('aria-haspopup="true"', html)
 
     def test_js_and_css_structural_contracts(self) -> None:
