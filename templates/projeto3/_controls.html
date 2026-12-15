@@ -1,0 +1,130 @@
+<!-- templates/projeto3/_controls.html: Navegação dos 12 submenus + controles compartilhados do Projeto 3 -->
+<nav class="p3-subnav-wrap mb-3 fade-in" aria-label="Submenus do Projeto 3">
+    {% for sub in p3_submenus %}
+    {% set is_curr = (sub.id == p3_active) %}
+    <a class="subnav-pill {% if is_curr %}active{% endif %}"
+       data-p3-nav-link="1"
+       {% if is_curr %}aria-current="page"{% endif %}
+       href="{{ url_for(sub.endpoint, **sub.kwargs) }}{{ fs_qs }}">
+        <i class="bi {{ sub.icon }}"></i><span>{{ sub.label }}</span>
+    </a>
+    {% endfor %}
+</nav>
+
+{% if fs_state.param_warnings %}
+<div class="alert alert-warning py-2 small mb-3" role="alert">
+    <i class="bi bi-exclamation-triangle me-1"></i>{{ fs_state.param_warnings | join(' · ') }}
+</div>
+{% endif %}
+
+{% if show_fs_controls | default(true) %}
+<section class="p3-filter-grid mb-4 fade-in" aria-label="Controles compartilhados de seleção de atributos">
+    <form method="get" action="{{ form_action }}" class="row g-2 align-items-end" id="p3-shared-form">
+        <input type="hidden" name="top_k" value="{{ fs_state.top_k_str }}">
+        {% block extra_hidden_inputs %}{% endblock %}
+
+        <div class="col-6 col-md-4 col-lg-2">
+            <label class="form-label small text-secondary mb-1" for="p3-team-select">Equipe (30)</label>
+            <select class="form-select form-select-sm" id="p3-team-select" name="team">
+                {% for tm in all_teams %}
+                <option value="{{ tm }}" {% if tm == fs_state.team %}selected{% endif %}>{{ tm }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="col-6 col-md-4 col-lg-2">
+            <label class="form-label small text-secondary mb-1" for="p3-target-select">Variável-Alvo (18)</label>
+            <select class="form-select form-select-sm" id="p3-target-select" name="target">
+                <optgroup label="7 Alvos Principais (P1/P2)">
+                    {% for tmeta in targets_meta if tmeta.is_highlight %}
+                    <option value="{{ tmeta.code }}" {% if tmeta.code == fs_state.target %}selected{% endif %}>
+                        {{ tmeta.code }} — {{ tmeta.label }}
+                    </option>
+                    {% endfor %}
+                </optgroup>
+                <optgroup label="11 Alvos Quantitativos Complementares">
+                    {% for tmeta in targets_meta if not tmeta.is_highlight %}
+                    <option value="{{ tmeta.code }}" {% if tmeta.code == fs_state.target %}selected{% endif %}>
+                        {{ tmeta.code }} — {{ tmeta.label }}
+                    </option>
+                    {% endfor %}
+                </optgroup>
+            </select>
+        </div>
+
+        <div class="col-6 col-md-4 col-lg-2">
+            <label class="form-label small text-secondary mb-1" for="p3-scope-select">Escopo Analítico</label>
+            <select class="form-select form-select-sm" id="p3-scope-select" name="scope">
+                <option value="temporal" {% if fs_state.scope == 'temporal' %}selected{% endif %}>Temporal (Próximo Jogo · Principal)</option>
+                <option value="contemporaneo" {% if fs_state.scope == 'contemporaneo' %}selected{% endif %}>Contemporâneo (Mesma Partida · Assoc.)</option>
+            </select>
+        </div>
+
+        <div class="col-6 col-md-4 col-lg-2">
+            <label class="form-label small text-secondary mb-1" for="p3-tf-select">Transformação</label>
+            <select class="form-select form-select-sm" id="p3-tf-select" name="tf"
+                    {% if fs_state.scope == 'contemporaneo' %}disabled aria-disabled="true"{% endif %}>
+                <option value="ma5" {% if fs_state.temporal_transform == 'ma5' %}selected{% endif %}>MA5 (Média 5 anteriores · Padrão)</option>
+                <option value="lag1" {% if fs_state.temporal_transform == 'lag1' %}selected{% endif %}>Lag 1 (Jogo anterior t−1)</option>
+                <option value="ma3" {% if fs_state.temporal_transform == 'ma3' %}selected{% endif %}>MA3 (Média 3 anteriores)</option>
+            </select>
+        </div>
+
+        <div class="col-6 col-md-4 col-lg-2">
+            <label class="form-label small text-secondary mb-1" for="p3-pool-select">Universo de Preditores</label>
+            <select class="form-select form-select-sm" id="p3-pool-select" name="pool">
+                <option value="parsimonious" {% if fs_state.feature_pool == 'parsimonious' %}selected{% endif %}>Parcimonioso (13 base + pré-jogo)</option>
+                <option value="broad" {% if fs_state.feature_pool == 'broad' %}selected{% endif %}>Amplo Elegível (métricas de jogo)</option>
+            </select>
+        </div>
+
+        <div class="col-6 col-md-4 col-lg-2 d-flex gap-2 align-items-end">
+            <button type="submit" class="btn btn-accent btn-sm w-100" id="p3-apply-btn">
+                <i class="bi bi-arrow-repeat me-1"></i>Aplicar Recorte
+            </button>
+        </div>
+
+        <div class="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top"
+             style="border-color: var(--border) !important;">
+            <div class="form-check form-check-inline mb-0 small">
+                <input class="form-check-input" type="checkbox" id="p3-align-common" name="align_common" value="1"
+                       {% if fs_state.align_common_dates %}checked{% endif %}>
+                <label class="form-check-label text-secondary" for="p3-align-common">
+                    Alinhar datas-alvo comuns (a partir da 6.ª partida para comparar Lag 1 / MA3 / MA5)
+                </label>
+            </div>
+            <div id="p3-tf-contemp-hint" class="small text-warning" {% if fs_state.scope != 'contemporaneo' %}hidden{% endif %}>
+                <i class="bi bi-info-circle me-1"></i>Escopo Contemporâneo analisa o mesmo jogo t (defasagens desabilitadas).
+            </div>
+        </div>
+    </form>
+
+    {% if show_topk_bar | default(false) %}
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 pt-2 border-top"
+         style="border-color: var(--border) !important;" aria-label="Recorte visual Top K">
+        <div class="d-flex flex-wrap align-items-center gap-1">
+            <span class="small text-secondary me-1"><i class="bi bi-eye me-1 text-accent"></i>Exibição Top K (sem refazer ajuste):</span>
+            {% for val, lbl in [('3', 'Top 3'), ('5', 'Top 5'), ('10', 'Top 10'), ('all', 'Todos')] %}
+            <button type="button"
+                    class="btn btn-sm {% if fs_state.top_k_str == val %}btn-accent{% else %}badge-soft{% endif %}"
+                    data-p3-topk-btn="{{ val }}"
+                    aria-pressed="{{ 'true' if fs_state.top_k_str == val else 'false' }}">
+                {{ lbl }}
+            </button>
+            {% endfor %}
+        </div>
+        <span class="badge badge-soft small" id="p3-topk-visible-count">
+            {% if fs_state.display_top_k %}Recorte visual Top {{ fs_state.display_top_k }}{% else %}Exibindo ranking completo{% endif %}
+        </span>
+    </div>
+    {% endif %}
+</section>
+{% endif %}
+
+{% if fs_state.scope == 'contemporaneo' and show_scope_notice | default(true) %}
+<div class="p3-callout-warn small mb-4 fade-in" role="note" id="p3-contemp-warning">
+    <strong class="text-warning"><i class="bi bi-exclamation-octagon me-1"></i>Escopo A — Associação Contemporânea (Mesma Partida t):</strong>
+    os atributos pertencem ao mesmo jogo que o alvo <code>{{ fs_state.target }}</code>.
+    Estes resultados medem relações ou reconstruções retrospectivas do box score e <strong>NÃO constituem previsão futura</strong>.
+</div>
+{% endif %}

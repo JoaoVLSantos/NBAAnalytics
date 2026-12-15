@@ -1,0 +1,204 @@
+<!-- templates/projeto3/_method_specific_panels.html: Detalhes específicos de cada uma das 7 técnicas -->
+{% set ev = result.interpretation_evidence %}
+
+{% if meta.method == 'spearman' and ev.largest_pearson_spearman_gaps %}
+<section class="glass-card mb-4 fade-in">
+    <h2 class="h5 mb-2">Comparação Pareada Spearman vs. Pearson (Mesmas Observações)</h2>
+    <p class="small text-secondary mb-3">{{ ev.pearson_comparison_note }}</p>
+    <div class="table-responsive">
+        <table class="table table-glass table-sm small mb-0">
+            <thead>
+                <tr><th>Atributo</th><th>Spearman ρ</th><th>Pearson r</th><th>Diferença |ρ| − |r|</th></tr>
+            </thead>
+            <tbody>
+                {% for g in ev.largest_pearson_spearman_gaps %}
+                <tr>
+                    <td><code>{{ g.feature }}</code></td>
+                    <td>{{ g.rho | p3_num(4) }}</td>
+                    <td>{{ g.pearson_r | p3_num(4) }}</td>
+                    <td>{{ g.delta_abs_rho_minus_r | p3_num(4) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+
+{% if meta.method == 'significance' %}
+{% set ab = ev.get('availability_breakdown', {}) %}
+{% set rs = ev.get('regression_summary', {}) %}
+{% set unc = ev.get('uncertainty_comparison', []) %}
+<section class="glass-card mb-4 fade-in" id="p3-ols-uncertainty-panel">
+    <h2 class="h5 mb-2">Diagnóstico do Modelo OLS e Comparação Clássico vs. HC3 vs. HAC</h2>
+    <div class="d-flex flex-wrap gap-2 mb-3">
+        <span class="badge {% if ab.get('ols_fit') %}p3-status-disponivel{% else %}p3-status-indisp{% endif %}">Ajuste OLS: {{ 'Disponível' if ab.get('ols_fit') else 'Indisponível' }}</span>
+        <span class="badge {% if ab.get('classic_cov') %}p3-status-disponivel{% else %}p3-status-indisp{% endif %}">EP Clássico: {{ 'Disponível' if ab.get('classic_cov') else 'Indisponível' }}</span>
+        <span class="badge {% if ab.get('hc3_cov') %}p3-status-disponivel{% else %}p3-status-indisp{% endif %}">EP HC3 (Principal): {{ 'Disponível' if ab.get('hc3_cov') else 'Indisponível' }}</span>
+        <span class="badge {% if ab.get('hac_cov') %}p3-status-disponivel{% else %}p3-status-indisp{% endif %}">EP HAC (Newey-West): {{ 'Disponível' if ab.get('hac_cov') else 'Indisponível' }}</span>
+    </div>
+    {% if rs %}
+    <p class="small text-secondary mb-3">
+        \(n = {{ rs.get('n_obs') }}\), \(p = {{ rs.get('p_predictors') }}\), posto \([\mathbf{1},\mathbf{X}] = {{ rs.get('rank_with_intercept') }}\),
+        \(df_{\text{res}} = {{ rs.get('df_res') }}\), \(R^2 = {{ rs.get('r2') | p3_num(4) }}\), \(R^2_{\text{aj}} = {{ rs.get('r2_adj') | p3_num(4) }}\),
+        \(\kappa = {{ rs.get('condition_number') | p3_num(2) }}\), \(\max h_{ii} = {{ rs.get('max_leverage') | p3_num(4) }}\).
+    </p>
+    {% endif %}
+    {% if unc %}
+    <div class="table-responsive">
+        <table class="table table-glass table-sm small mb-0">
+            <thead>
+                <tr>
+                    <th>Atributo</th><th>β Bruto</th><th>β (X std)</th><th>EP Clássico</th>
+                    <th>EP HC3</th><th>IC 95% HC3</th><th>p_bruto HC3</th><th>p_BH</th><th>p_Holm</th><th>EP HAC</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for u in unc %}
+                <tr>
+                    <td><code>{{ u.feature }}</code></td>
+                    <td>{{ u.beta_raw | p3_num(4) }}</td>
+                    <td>{{ u.beta_std_x | p3_num(4) }}</td>
+                    <td>{{ u.se_classic | p3_num(4) }}</td>
+                    <td>{{ u.se_hc3 | p3_num(4) if u.se_hc3 is not none else 'Indisponível' }}</td>
+                    <td class="small">{% if u.ci_low_hc3 is not none and u.ci_high_hc3 is not none %}[{{ u.ci_low_hc3 | p3_num(3) }}, {{ u.ci_high_hc3 | p3_num(3) }}]{% else %}Indisponível{% endif %}</td>
+                    <td>{{ u.p_hc3_raw | p3_pval }}</td>
+                    <td>{{ u.p_hc3_bh | p3_pval }}</td>
+                    <td>{{ u.p_hc3_holm | p3_pval }}</td>
+                    <td>{{ u.se_hac | p3_num(4) if u.se_hac is not none else 'Indisponível' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</section>
+{% endif %}
+
+{% if meta.method == 'vif' and result.applicable %}
+<section class="glass-card mb-4 fade-in" id="p3-vif-panels">
+    <h2 class="h5 mb-2">Visão Diagnóstica Decrescente (Pós-Poda) e Comparação Pré-Tratamento</h2>
+    <p class="small text-secondary mb-3">
+        Pré-tratamento: <strong>{{ ev.get('n_vif_infinite_pre', 0) }}</strong> com \(\text{VIF} = \infty\)
+        ({{ ev.get('n_vif_math_infinite_pre', 0) }} matemáticos, {{ ev.get('n_vif_num_infinite_pre', 0) }} numéricos).
+        Os limiares 5 e 10 são referências diagnósticas, nunca critério de descarte automático.
+    </p>
+    <div class="table-responsive">
+        <table class="table table-glass table-sm small mb-0">
+            <thead>
+                <tr><th>Ordem Diag.</th><th>Atributo</th><th>R² auxiliar</th><th>Tolerância (1 − R²)</th><th>VIF Pós-Poda</th><th>Natureza / Estado</th></tr>
+            </thead>
+            <tbody>
+                {% for d in ev.get('diagnostic_order_descending', []) %}
+                <tr>
+                    <td>#{{ loop.index }}</td>
+                    <td><code>{{ d.feature }}</code></td>
+                    <td>{{ d.r2_aux | p3_num(4) }}</td>
+                    <td>{{ d.tolerance | p3_num(4) }}</td>
+                    <td class="fw-bold">{% if d.vif_is_infinite %}∞{% else %}{{ d.vif | p3_num(3) }}{% endif %}</td>
+                    <td><span class="badge {% if d.vif_is_infinite or (d.vif and d.vif > 10) %}p3-status-indisp{% elif d.vif and d.vif > 5 %}p3-status-parcial{% else %}p3-status-disponivel{% endif %}">{{ d.vif_infinity_nature or d.status }}</span></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endif %}
+
+{% if meta.method == 'mutual_information' and result.applicable %}
+<section class="glass-card mb-4 fade-in" id="p3-mi-panel">
+    <h2 class="h5 mb-2">Sensibilidade a \(k\) Vizinhos, Sementes e Estimador por Tipo</h2>
+    <p class="small text-secondary mb-2">{{ ev.get('mi_zero_truncation_note') }}</p>
+    <form method="get" action="{{ url_for('projeto3_metodo', method_slug='mutual-information') }}" class="d-flex flex-wrap gap-2 align-items-end mb-3">
+        <input type="hidden" name="team" value="{{ fs_state.team }}"><input type="hidden" name="target" value="{{ fs_state.target }}">
+        <input type="hidden" name="scope" value="{{ fs_state.scope }}"><input type="hidden" name="tf" value="{{ fs_state.temporal_transform }}">
+        <input type="hidden" name="pool" value="{{ fs_state.feature_pool }}"><input type="hidden" name="top_k" value="{{ fs_state.top_k_str }}">
+        <div>
+            <label class="form-label small text-secondary mb-1" for="p3-mi-k">n_neighbors</label>
+            <select name="mi_k" id="p3-mi-k" class="form-select form-select-sm">
+                {% for kv in (2, 3, 5) %}<option value="{{ kv }}" {% if kv == fs_state.mi_k %}selected{% endif %}>k = {{ kv }}</option>{% endfor %}
+            </select>
+        </div>
+        <div>
+            <label class="form-label small text-secondary mb-1" for="p3-mi-strat">Estratégia discrete_features</label>
+            <select name="mi_strategy" id="p3-mi-strat" class="form-select form-select-sm">
+                <option value="type_aware" {% if fs_state.mi_strategy == 'type_aware' %}selected{% endif %}>Por tipo (discreta vs. contínua)</option>
+                <option value="all_continuous" {% if fs_state.mi_strategy == 'all_continuous' %}selected{% endif %}>Todas contínuas (KSG)</option>
+            </select>
+        </div>
+        <button type="submit" class="btn btn-sm badge-soft py-1 px-3">Aplicar Parâmetro MI</button>
+    </form>
+    {% if ev.get('neighbor_sensitivity') %}
+    <div class="table-responsive">
+        <table class="table table-glass table-sm small mb-0">
+            <thead><tr><th>Configuração</th><th>MI Média (nats)</th><th>MI Máxima (nats)</th><th>Spearman vs. Principal</th></tr></thead>
+            <tbody>
+                {% for k_lbl, sdata in ev.get('neighbor_sensitivity', {}).items() %}
+                <tr>
+                    <td><code>{{ k_lbl }}</code></td>
+                    <td>{{ sdata.mean_mi | p3_num(4) }}</td>
+                    <td>{{ sdata.max_mi | p3_num(4) }}</td>
+                    <td>{{ sdata.spearman_rank_corr_vs_primary | p3_num(4) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</section>
+{% endif %}
+
+{% if meta.method == 'random_forest' and result.applicable %}
+<section class="glass-card mb-4 fade-in" id="p3-rf-panel">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <h2 class="h5 mb-0">Avaliação nos Folds e Permutation Importance (Sob Demanda)</h2>
+        <form method="get" action="{{ url_for('projeto3_metodo', method_slug='random-forest') }}">
+            <input type="hidden" name="team" value="{{ fs_state.team }}"><input type="hidden" name="target" value="{{ fs_state.target }}">
+            <input type="hidden" name="scope" value="{{ fs_state.scope }}"><input type="hidden" name="tf" value="{{ fs_state.temporal_transform }}">
+            <input type="hidden" name="pool" value="{{ fs_state.feature_pool }}"><input type="hidden" name="top_k" value="{{ fs_state.top_k_str }}">
+            <input type="hidden" name="compute_permutation" value="{{ '0' if fs_state.compute_permutation else '1' }}">
+            <button type="submit" class="btn btn-sm btn-accent" id="p3-rf-perm-btn">
+                <i class="bi bi-shuffle me-1"></i>{{ 'Ocultar Permutation Importance' if fs_state.compute_permutation else 'Calcular Permutation Importance (Validação)' }}
+            </button>
+        </form>
+    </div>
+    <p class="small text-secondary mb-3">
+        Soma MDI = <code>{{ ev.get('importance_sum') | p3_num(4) }}</code> · Árvores com divisões: <strong>{{ 'Sim' if ev.get('has_tree_splits') else 'Não (degenerada)' }}</strong> ·
+        <code>B={{ result.effective_config.get('n_estimators') }}</code>, <code>max_depth={{ result.effective_config.get('max_depth') }}</code>, <code>min_samples_leaf={{ result.effective_config.get('min_samples_leaf') }}</code>.
+    </p>
+    {% if ev.get('fold_evaluations') %}
+    <div class="table-responsive">
+        <table class="table table-glass table-sm small mb-0">
+            <thead><tr><th>Fold</th><th>n Treino / Val</th><th>MAE Treino RF</th><th>MAE Validação RF</th><th>MAE Baseline Média</th><th>RMSE Validação RF</th></tr></thead>
+            <tbody>
+                {% for fe in ev.get('fold_evaluations', []) if fe.get('applicable') %}
+                <tr>
+                    <td>Fold {{ fe.fold }}</td>
+                    <td>{{ fe.n_train }} / {{ fe.n_val }}</td>
+                    <td>{{ fe.train.mae | p3_num(3) }}</td>
+                    <td>{{ fe.val.mae | p3_num(3) }}</td>
+                    <td>{{ fe.baselines.mean_train.val.mae | p3_num(3) }}</td>
+                    <td>{{ fe.val.rmse | p3_num(3) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</section>
+{% endif %}
+
+{% if meta.method == 'lasso' and result.applicable %}
+<section class="glass-card mb-4 fade-in" id="p3-lasso-panel">
+    <h2 class="h5 mb-2">Regularização L1, Convergência e Ajuste de α Intra-Fold</h2>
+    <div class="d-flex flex-wrap gap-2 mb-2">
+        <span class="badge badge-accent">α ótimo (CV MAE): {{ ev.get('alpha_selected') | p3_num(5) }}</span>
+        <span class="badge badge-soft">Selecionadas (β ≠ 0): {{ ev.get('n_selected') }}</span>
+        <span class="badge badge-soft">Zeradas L1: {{ ev.get('n_zeroed') }}</span>
+        <span class="badge {% if ev.get('converged_final') %}p3-status-disponivel{% else %}p3-status-indisp{% endif %}">
+            Convergência final: {{ 'Sim (' ~ ev.get('n_iter_final') ~ ' iterações)' if ev.get('converged_final') else 'Alerta de convergência' }}
+        </span>
+    </div>
+    <p class="small text-secondary mb-0">{{ ev.get('tuning_leakage_note') }}</p>
+</section>
+{% endif %}

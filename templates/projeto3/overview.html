@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+
+{% block title %}Projeto 3 · Visão Geral (Feature Selection){% endblock %}
+
+{% block content %}
+<header class="page-header fade-in">
+    <span class="eyebrow"><i class="bi bi-funnel"></i> Projeto 3 · Seleção de Atributos (Feature Selection)</span>
+    <h1 class="page-title">Projeto 3 — Seleção de Variáveis por Equipe e Alvo</h1>
+    <p class="page-subtitle">
+        Relatório acadêmico interativo com <strong>7 métodos obrigatórios</strong>, prevenção estrita de <em>Data Leakage</em>,
+        <strong>Ranking Híbrido configurável</strong> e <strong>12 diagnósticos estruturais</strong> para <strong>{{ n_teams }} franquias</strong> e
+        <strong>{{ targets_meta | length }} alvos quantitativos</strong>.
+    </p>
+</header>
+
+{% set form_action = url_for('projeto3_overview') %}
+{% set show_fs_controls = true %}
+{% set show_scope_notice = true %}
+{% include "projeto3/_controls.html" %}
+
+<!-- KPIs da Base sem executar métodos automaticamente -->
+<section class="row g-3 mb-4 fade-in" aria-label="Contextualização da base no Projeto 3">
+    {% set kpis = [
+        ('bi-table', 'Observações Úteis', n_rows | p3_num(0)),
+        ('bi-calendar-event', 'Partidas Únicas', n_games | p3_num(0)),
+        ('bi-shield', 'Equipes', n_teams | p3_num(0)),
+        ('bi-bullseye', 'Alvos Quantitativos', (targets_meta | length) | p3_num(0)),
+        ('bi-columns', 'Colunas Tratadas', n_cols | p3_num(0)),
+        ('bi-cpu', 'Métodos Obrigatórios', '7')
+    ] %}
+    {% for icon, lbl, val in kpis %}
+    <div class="col-6 col-md-4 col-xl-2">
+        <div class="glass-card kpi-card h-100">
+            <i class="bi {{ icon }} kpi-icon"></i>
+            <div class="kpi-value">{{ val }}</div>
+            <div class="kpi-label">{{ lbl }}</div>
+        </div>
+    </div>
+    {% endfor %}
+</section>
+
+<!-- Contexto Acadêmico, Escopos e Fluxo Metodológico -->
+<section class="glass-card mb-4 fade-in">
+    <h2 class="h4 mb-2">1. Contextualização Acadêmica, Escopos e Base Observada</h2>
+    <p class="small text-secondary">
+        A base limpa cobre a temporada regular de <strong>{{ min_date }}</strong> a <strong>{{ max_date }}</strong>
+        (sem playoffs e sem temporadas anteriores). Como <code>PLUS_MINUS</code> não existe no CSV bruto/tratado desta base,
+        o sistema disponibiliza <strong>18 alvos quantitativos</strong> (destacando os 7 dos Projetos 1 e 2: <code>{{ highlight_targets | join(', ') }}</code>),
+        mantendo <code>WL</code> apenas como possibilidade futura de classificação.
+    </p>
+    <div class="row g-3 mt-1">
+        <div class="col-md-6">
+            <div class="p3-callout-info h-100 small">
+                <strong class="text-info d-block mb-1"><i class="bi bi-clock-history me-1"></i>Escopo B — Seleção Preditiva Temporal (Principal)</strong>
+                <span class="text-secondary">
+                    Prevê o desempenho na partida \(t\) utilizando exclusivamente estatísticas de jogos anteriores \(s &lt; t\)
+                    (<strong>MA5</strong> padrão, <strong>Lag 1</strong> ou <strong>MA3</strong>) e contexto pré-jogo comprovadamente disponível
+                    (<code>IS_HOME</code>, <code>REST_DAYS</code>, <code>W_PCT_HIST</code> e histórico do próprio alvo sem duplicação).
+                </span>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="p3-callout-warn h-100 small">
+                <strong class="text-warning d-block mb-1"><i class="bi bi-intersect me-1"></i>Escopo A — Associação Contemporânea (Retrospectivo)</strong>
+                <span class="text-secondary">
+                    Analisa relações entre variáveis da mesma partida \(t\) após remover identidades reconstruidoras do alvo.
+                    Útil para entender estrutura do box score, mas <strong>não representa previsão para o próximo jogo</strong>.
+                </span>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Feature Selection vs Redução de Dimensionalidade (PCA) -->
+<section class="glass-card mb-4 fade-in">
+    <h2 class="h4 mb-2">2. Feature Selection vs. Redução de Dimensionalidade (PCA)</h2>
+    <div class="table-responsive">
+        <table class="table table-glass table-sm small mb-0">
+            <thead>
+                <tr><th>Critério</th><th>Feature Selection (Projeto 3)</th><th>Redução de Dimensionalidade (PCA no Projeto 2)</th></tr>
+            </thead>
+            <tbody>
+                {% for row in fs_vs_pca %}
+                <tr>
+                    <td class="fw-semibold">{{ row.aspect }}</td>
+                    <td>{{ row.feature_selection }}</td>
+                    <td class="text-secondary">{{ row.pca }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<!-- Mapa Interativo dos 7 Métodos e Consolidação (execução sob demanda ao abrir cada aba) -->
+<section class="fade-in" aria-label="Navegação modular das páginas do Projeto 3">
+    <h2 class="h4 mb-2">3. Fluxo Metodológico e Navegação Sob Demanda</h2>
+    <p class="small text-secondary mb-3">
+        Para evitar sobrecarga desnecessária na carga inicial, nenhum dos 7 modelos é executado automaticamente aqui.
+        Escolha a etapa desejada com o recorte <strong>{{ fs_state.team }} / {{ fs_state.target }}</strong>:
+    </p>
+    <div class="row g-3">
+        <div class="col-12 col-md-6 col-lg-4">
+            <div class="glass-card h-100 d-flex flex-column justify-content-between">
+                <div>
+                    <span class="badge badge-soft mb-2">Etapa 1 · Auditoria</span>
+                    <h3 class="h6 fw-bold">Preparação dos Atributos &amp; Partições</h3>
+                    <p class="small text-secondary">Funil de elegibilidade, causalidade temporal, partição 80/20 + 3 folds expansivos e viabilidade OLS.</p>
+                </div>
+                <a class="btn btn-sm badge-soft py-2 mt-2" href="{{ url_for('projeto3_preparacao') }}{{ fs_qs }}">Abrir Preparação</a>
+            </div>
+        </div>
+
+        {% for m in methods_meta %}
+        <div class="col-12 col-md-6 col-lg-4">
+            <div class="glass-card h-100 d-flex flex-column justify-content-between">
+                <div>
+                    <span class="badge badge-soft mb-2">{{ m.eyebrow }}</span>
+                    <h3 class="h6 fw-bold">{{ m.title }}</h3>
+                    <p class="small text-secondary">{{ m.objective }}</p>
+                </div>
+                <a class="btn btn-accent btn-sm py-2 mt-2" href="{{ url_for('projeto3_metodo', method_slug=m.slug) }}{{ fs_qs }}">
+                    <i class="bi bi-play-circle me-1"></i>Executar Técnica
+                </a>
+            </div>
+        </div>
+        {% endfor %}
+
+        <div class="col-12 col-md-4">
+            <div class="glass-card h-100 d-flex flex-column justify-content-between" style="border-color: rgba(249, 115, 22, 0.35);">
+                <div>
+                    <span class="badge badge-accent mb-2">Consolidação</span>
+                    <h3 class="h6 fw-bold">Ranking Híbrido, Concordância &amp; Estabilidade</h3>
+                    <p class="small text-secondary">Combinação interativa dos métodos, matrizes Spearman/Kendall/Jaccard, estabilidade nos folds e avaliação Ridge.</p>
+                </div>
+                <a class="btn btn-accent btn-sm py-2 mt-2" href="{{ url_for('projeto3_hibrido') }}{{ fs_qs }}">Abrir Ranking Híbrido</a>
+            </div>
+        </div>
+        <div class="col-12 col-md-4">
+            <div class="glass-card h-100 d-flex flex-column justify-content-between">
+                <div>
+                    <span class="badge badge-soft mb-2">Auditoria de Riscos</span>
+                    <h3 class="h6 fw-bold">Diagnósticos Obrigatórios (12)</h3>
+                    <p class="small text-secondary">Multicolinearidade, redundância, vazamento, sobreajuste, outliers, escala, instabilidade e viés de seleção.</p>
+                </div>
+                <a class="btn btn-sm badge-soft py-2 mt-2" href="{{ url_for('projeto3_diagnosticos') }}{{ fs_qs }}">Abrir Diagnósticos</a>
+            </div>
+        </div>
+        <div class="col-12 col-md-4">
+            <div class="glass-card h-100 d-flex flex-column justify-content-between">
+                <div>
+                    <span class="badge badge-soft mb-2">Referencial Científico</span>
+                    <h3 class="h6 fw-bold">Fundamentação Teórica</h3>
+                    <p class="small text-secondary">Fórmulas KaTeX dos 7 métodos, taxonomia, regras de desempate e referências bibliográficas verificáveis.</p>
+                </div>
+                <a class="btn btn-sm badge-soft py-2 mt-2" href="{{ url_for('projeto3_teoria') }}{{ fs_qs }}">Abrir Teoria</a>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

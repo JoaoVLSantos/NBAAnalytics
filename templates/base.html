@@ -24,6 +24,7 @@
 
     <!-- Estilos do projeto -->
     <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/projeto3.css') }}" rel="stylesheet">
     {% block head %}{% endblock %}
 </head>
 <body>
@@ -31,11 +32,14 @@
     <div class="bg-orb orb-1" aria-hidden="true"></div>
     <div class="bg-orb orb-2" aria-hidden="true"></div>
 
-    <!-- ================= NAVBAR SIMPLIFICADA (3 ITENS) ================= -->
+    <!-- ================= NAVBAR PRINCIPAL (4 ITENS) ================= -->
     {% set p1_endpoints = ('qualidade', 'outliers', 'descritiva', 'teoria') %}
     {% set p2_endpoints = ('projeto2', 'projeto2_parte1', 'projeto2_parte2', 'projeto2_parte3', 'projeto2_comparacao', 'projeto2_teoria') %}
+    {% set p3_endpoints = ('projeto3_overview', 'projeto3_preparacao', 'projeto3_metodo', 'projeto3_hibrido', 'projeto3_diagnosticos', 'projeto3_teoria') %}
     {% set is_p1 = request.endpoint in p1_endpoints %}
     {% set is_p2 = request.endpoint in p2_endpoints %}
+    {% set is_p3 = request.endpoint in p3_endpoints %}
+    {% set _p3_q = fs_qs if fs_qs is defined else '' %}
 
     <nav class="navbar navbar-expand-lg sticky-top glass-nav" aria-label="Navegação principal">
         <div class="container">
@@ -151,6 +155,71 @@
                             </li>
                         </ul>
                     </li>
+
+                    <!-- 4. Projeto 3 (Dropdown) -->
+                    <li class="nav-item dropdown">
+                        <a class="nav-link dropdown-toggle {% if is_p3 %}active{% endif %}"
+                           href="{{ url_for('projeto3_overview') }}{{ _p3_q }}" id="nav-projeto3"
+                           role="button" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">
+                            <i class="bi bi-funnel me-1"></i>Projeto 3
+                        </a>
+                        <ul class="dropdown-menu dropdown-menu-end glass-dropdown" aria-labelledby="nav-projeto3">
+                            <li>
+                                <a class="dropdown-item {% if request.endpoint == 'projeto3_overview' %}active{% endif %}"
+                                   {% if request.endpoint == 'projeto3_overview' %}aria-current="page"{% endif %}
+                                   href="{{ url_for('projeto3_overview') }}{{ _p3_q }}">
+                                    <i class="bi bi-grid-1x2 text-accent"></i>Visão Geral
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item {% if request.endpoint == 'projeto3_preparacao' %}active{% endif %}"
+                                   {% if request.endpoint == 'projeto3_preparacao' %}aria-current="page"{% endif %}
+                                   href="{{ url_for('projeto3_preparacao') }}{{ _p3_q }}">
+                                    <i class="bi bi-sliders text-accent"></i>Preparação dos Atributos
+                                </a>
+                            </li>
+                            <li><hr class="dropdown-divider"></li>
+                            {% set p3_m_nav = [
+                                ('pearson', 'Correlação de Pearson', 'bi-graph-up-arrow'),
+                                ('spearman', 'Correlação de Spearman', 'bi-sort-numeric-down'),
+                                ('significancia', 'Significância Estatística', 'bi-calculator'),
+                                ('vif', 'VIF (Multicolinearidade)', 'bi-diagram-2'),
+                                ('mutual-information', 'Mutual Information', 'bi-bezier2'),
+                                ('random-forest', 'Random Forest', 'bi-tree'),
+                                ('lasso', 'LASSO Regression', 'bi-funnel'),
+                            ] %}
+                            {% for slug, label, icon in p3_m_nav %}
+                            <li>
+                                <a class="dropdown-item {% if request.endpoint == 'projeto3_metodo' and request.view_args.get('method_slug') == slug %}active{% endif %}"
+                                   href="{{ url_for('projeto3_metodo', method_slug=slug) }}{{ _p3_q }}">
+                                    <i class="bi {{ icon }} text-accent"></i>{{ label }}
+                                </a>
+                            </li>
+                            {% endfor %}
+                            <li><hr class="dropdown-divider"></li>
+                            <li>
+                                <a class="dropdown-item {% if request.endpoint == 'projeto3_hibrido' %}active{% endif %}"
+                                   {% if request.endpoint == 'projeto3_hibrido' %}aria-current="page"{% endif %}
+                                   href="{{ url_for('projeto3_hibrido') }}{{ _p3_q }}">
+                                    <i class="bi bi-trophy text-accent"></i>Ranking Híbrido &amp; Comparação
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item {% if request.endpoint == 'projeto3_diagnosticos' %}active{% endif %}"
+                                   {% if request.endpoint == 'projeto3_diagnosticos' %}aria-current="page"{% endif %}
+                                   href="{{ url_for('projeto3_diagnosticos') }}{{ _p3_q }}">
+                                    <i class="bi bi-shield-check text-accent"></i>Diagnósticos &amp; Estabilidade
+                                </a>
+                            </li>
+                            <li>
+                                <a class="dropdown-item {% if request.endpoint == 'projeto3_teoria' %}active{% endif %}"
+                                   {% if request.endpoint == 'projeto3_teoria' %}aria-current="page"{% endif %}
+                                   href="{{ url_for('projeto3_teoria') }}{{ _p3_q }}">
+                                    <i class="bi bi-journal-richtext text-accent"></i>Fundamentação Teórica
+                                </a>
+                            </li>
+                        </ul>
+                    </li>
                 </ul>
             </div>
         </div>
@@ -197,6 +266,7 @@
     <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
     <script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+    {% if is_p3 %}<script src="{{ url_for('static', filename='js/projeto3.js') }}"></script>{% endif %}
     {% block scripts %}{% endblock %}
 </body>
 </html>
